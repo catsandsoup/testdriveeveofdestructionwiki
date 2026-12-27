@@ -39,22 +39,22 @@ export default function TdeodHub() {
       ],
     },
     {
-      title: 'Binary & Cooked Formats',
+      title: 'Car & Track Models + Damage',
       platform: '0TSR v6 / EODCOOK v9',
-      badge: 'FORMAT SPEC',
-      desc: 'Retail archives (GRAF, 4SPS, MODL, SCOL, ILIN, VALT), 128-byte-aligned SoA cooked assets, and Hardware BC7 EODHTX2 textures.',
-      link: '/retail/BINARY_FORMATS',
+      badge: 'MESHES & BONES',
+      desc: 'All 37 vehicle models, VU1 0x2E0 Bone.mvl denting, 128-car slots, GRAF track layers, SCOL/SOBL/ILIN collision, and VALT rules.',
+      link: '/retail/CAR_MODELS_AND_DAMAGE',
       category: 'retail',
       stats: [
-        { label: 'Retail IO', val: 5 },
-        { label: 'Cooker v9', val: 5 },
+        { label: 'Vehicles', val: 5 },
+        { label: 'Tracks', val: 5 },
       ],
     },
     {
       title: 'Decompiled Subsystems',
       platform: '34 DECOMP MODULES',
       badge: 'EOD_DIFF PARITY',
-      desc: 'Portable C++ decompilations of physics/SCOL, vehicle damage, Battle AI, chicken weapons, trailers, career, and MMO sim core.',
+      desc: 'Portable C++ decompilations of physics/SCOL, vehicle damage, Battle AI, chicken weapons, trailers, career, and 13,890-function census.',
       link: '/decomp/DECOMP_SUBSYSTEMS',
       category: 'retail',
       stats: [
@@ -63,27 +63,27 @@ export default function TdeodHub() {
       ],
     },
     {
-      title: 'C++20 Engine & 128-Car Core',
-      platform: 'EOD-RECOMP MAIN',
-      badge: 'NATIVE PLUME',
-      desc: 'Unified C++20 engine architecture, Native Plume Classic renderer, 128-car grid budgets, Unified Play Hub, and Paint Shop specs.',
-      link: '/engine/CPP20_ARCHITECTURE_SPEC',
+      title: 'PS2 vs Plume Architecture',
+      platform: 'GS/VU -> PLUME -> PBR',
+      badge: 'RENDER PIPELINE',
+      desc: 'Side-by-side spec of legacy PS2 GS/VU scaffolding, Native Plume Classic (main), RenderPassTag PBR (pbr-layer2a), and C++20 core.',
+      link: '/engine/PS2_VS_PLUME_ARCHITECTURE',
       category: 'engine',
       stats: [
-        { label: 'C++20 Core', val: 5 },
+        { label: 'Plume Core', val: 5 },
         { label: '128 Cars', val: 5 },
       ],
     },
     {
-      title: 'Online Lobby & Game MCP QA',
-      platform: 'MULTIPLAYER + MCP',
-      badge: 'VERIFIED FLOWS',
-      desc: 'Garage Codes, host migration, online Eves, voice/text chat, P2P/HTTP mod sync, and the built-in eod --mcp automated test suite.',
-      link: '/engine/MP_LOBBY_SPEC',
+      title: 'Online, Streaming & Joint Play',
+      platform: 'WIRE v28 / v3 / 0x60+',
+      badge: 'MODS + SKINS',
+      desc: 'Garage Codes, 2P split-screen Joint Play, Opus voice, hybrid P2P/HTTP mod streaming, QOI-style online skin streaming, and MCP QA.',
+      link: '/engine/ONLINE_NETPLAY_AND_STREAMING',
       category: 'engine',
       stats: [
         { label: 'Netplay', val: 5 },
-        { label: 'MCP Tools', val: 5 },
+        { label: 'Streaming', val: 5 },
       ],
     },
     {
@@ -111,15 +111,15 @@ export default function TdeodHub() {
       ],
     },
     {
-      title: 'Workshop, Editor & NASCAR',
-      platform: 'CREATION KIT & MODS',
-      badge: 'EOD-MODS',
-      desc: 'In-game Workshop distribution, mod publishing, C++20 World Editor spec, NASCAR Dirt to Daytona track/car pipelines, and catalog.',
-      link: '/modding/WORKSHOP_SPEC',
+      title: 'NASCAR, Workshop & Tools',
+      platform: '134 TOOLS / 32 TRACKS',
+      badge: 'CREATION KIT',
+      desc: 'NASCAR Dirt to Daytona C++20 track/car/wheel/ESFX converter, Blender 4.2+ addon, World Editor, FBX 7.4 writer, and Workshop catalog.',
+      link: '/modding/NASCAR_PIPELINE_COMPLETE',
       category: 'modding',
       stats: [
-        { label: 'Workshop', val: 5 },
-        { label: 'Editor/Mod', val: 5 },
+        { label: 'NASCAR', val: 5 },
+        { label: '134 Tools', val: 5 },
       ],
     },
   ];
@@ -444,7 +444,7 @@ export default function TdeodHub() {
         </div>
 
         <p style={{ fontSize: '0.86rem', color: '#94a3b8', margin: '0 0 14px' }}>
-          Query 26 indexed technical specifications, 356 symbols, 431 HLE hooks, and all 3,961 retail material classifications directly via JSON or raw Markdown:
+          Query 36 indexed technical documents, 13,890 lifted functions, 356 symbols, 431 HLE hooks, ~134 tools/services, and all 3,961 retail material classifications directly via JSON or raw Markdown:
         </p>
 
         <div style={{

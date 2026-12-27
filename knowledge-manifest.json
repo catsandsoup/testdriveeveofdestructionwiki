@@ -10,6 +10,26 @@
     "source_sha256": "cf6da77bc315466dd506212455d0eb0fdd7d05a4a30018a7e222e9effe6b8b93"
   },
   {
+    "page": "docs/retail/CAR_MODELS_AND_DAMAGE.md",
+    "domain": "retail",
+    "source_repository": "eod-recomp",
+    "source_branch": "main+pbr-layer2a",
+    "source_path": "authored/retail/CAR_MODELS_AND_DAMAGE.md (verified against eod-recomp@ddb3be7d & eod-recomp-shadows@433a2b22)",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "e92763e735f8a56c628e9e0fd86c19c4600e597865cb6bd218c37e0ddc23b475"
+  },
+  {
+    "page": "docs/retail/FUNCTION_CENSUS.md",
+    "domain": "retail",
+    "source_repository": "eod-recomp",
+    "source_branch": "main",
+    "source_path": "gen/funcs.h + config/symbols.txt + config/hle.txt",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "011a473bf22ab050ec9820f5ca6ad6a9df6e39a12d0b47f208f9bc66bb1f66c5"
+  },
+  {
     "page": "docs/retail/RETAIL_EVENTS.md",
     "domain": "retail",
     "source_repository": "eod-recomp",
@@ -28,6 +48,26 @@
     "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
     "source_sha256": "7b331732b5073c88a21983d70d494db39095435fe485a05e52ddaf6e64cf710f"
+  },
+  {
+    "page": "docs/retail/TRACK_MODELS_AND_WORLD.md",
+    "domain": "retail",
+    "source_repository": "eod-recomp",
+    "source_branch": "main+pbr-layer2a",
+    "source_path": "authored/retail/TRACK_MODELS_AND_WORLD.md (verified against eod-recomp@ddb3be7d & eod-recomp-shadows@433a2b22)",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "60730717bb348440fde9301e1a04c09e3f1714b0e2e91a791b3fdf74a2f488bf"
+  },
+  {
+    "page": "docs/retail/VALT_AND_MOD_FORMATS.md",
+    "domain": "retail",
+    "source_repository": "eod-recomp",
+    "source_branch": "main",
+    "source_path": "tools/formats/valt_schema_rules.py + runtime/mods/mod_package.h + runtime/core/eodsave.h + tools/*.py",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "6c5fd0ce84ebf2ead1554f9fc34f1de7bfe76a8ae6a1eac1869c1c0212fa4b8c"
   },
   {
     "page": "docs/decomp/DECOMP_SUBSYSTEMS.md",
@@ -50,6 +90,16 @@
     "source_sha256": "f3b1986db6ef17ce5085030472c0d7e27f2d1bb903086e7e728f6484f50ae8e7"
   },
   {
+    "page": "docs/engine/CODEBASE_AND_BUILD_MAP.md",
+    "domain": "engine",
+    "source_repository": "eod-recomp",
+    "source_branch": "main",
+    "source_path": "CMakeLists.txt + src/ + runtime/",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "b85c1587bfdfa1329d3cb0ecc0348d933264d10a64e198b73d3b7bf57d2545c0"
+  },
+  {
     "page": "docs/engine/CPP20_ARCHITECTURE_SPEC.md",
     "domain": "engine",
     "source_repository": "eod-recomp",
@@ -58,6 +108,16 @@
     "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
     "source_sha256": "bfa82169e95b994eed9e8ec790644f37b26c9b5ccc6decbf5feb92b0ccaa3f3b"
+  },
+  {
+    "page": "docs/engine/GAMEPLAY_MODES_AND_SERVICES.md",
+    "domain": "engine",
+    "source_repository": "eod-recomp",
+    "source_branch": "main",
+    "source_path": "src/mutator_presets.h + src/special_events.cpp + tools/{relay,native_gallery,crash_server,eod_mcp}/",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "2085308c85197d8e2615da4f95eeca5b62e4fcbe8d01aa250ad4dd77726c0dc4"
   },
   {
     "page": "docs/engine/MCP_QA_TOOLS.md",
@@ -78,6 +138,16 @@
     "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
     "source_sha256": "da18841388351f89ad5d1f4127cbb30b52e69ab2cdbf9da504e6545d7ec596c6"
+  },
+  {
+    "page": "docs/engine/ONLINE_NETPLAY_AND_STREAMING.md",
+    "domain": "engine",
+    "source_repository": "eod-recomp",
+    "source_branch": "main+pbr-layer2a",
+    "source_path": "authored/engine/ONLINE_NETPLAY_AND_STREAMING.md (verified against eod-recomp@ddb3be7d & eod-recomp-shadows@433a2b22)",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "efa1ee5b9240314d131bd5ba99d8eefa877119184e1b3071d5142cce337e30e3"
   },
   {
     "page": "docs/engine/PAINT_SHOP_ACCEPTANCE.md",
@@ -128,6 +198,16 @@
     "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
     "source_sha256": "58b04669fcbb3718e7700f4c17b60841d3beba5001428973e7253a61df40565d"
+  },
+  {
+    "page": "docs/engine/PS2_VS_PLUME_ARCHITECTURE.md",
+    "domain": "engine",
+    "source_repository": "eod-recomp",
+    "source_branch": "main+pbr-layer2a",
+    "source_path": "authored/engine/PS2_VS_PLUME_ARCHITECTURE.md (verified against eod-recomp@ddb3be7d & eod-recomp-shadows@433a2b22)",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "9ac7489562d718e8bd109d741975c99ecdef7e6538d962fe59c600d460a64861"
   },
   {
     "page": "docs/engine/RELEASE_HISTORY.md",
@@ -220,6 +300,16 @@
     "source_sha256": "567eb0f828866714dce360c27384bf790a4209fb24e770a5487248dbd85a0b2c"
   },
   {
+    "page": "docs/modding/NASCAR_PIPELINE_COMPLETE.md",
+    "domain": "modding",
+    "source_repository": "eod-recomp",
+    "source_branch": "main+pbr-layer2a",
+    "source_path": "authored/modding/NASCAR_PIPELINE_COMPLETE.md (verified against eod-recomp@ddb3be7d & eod-recomp-shadows@433a2b22)",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "fa3a2de6f1417850a9165b355671fb3893aab9b6ec5dad228fc35a1e1a682d48"
+  },
+  {
     "page": "docs/modding/NASCAR_TRACK_MODS_SPEC.md",
     "domain": "modding",
     "source_repository": "eod-recomp",
@@ -238,6 +328,16 @@
     "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
     "source_sha256": "e4925cf44721d968841199eaad5d268df22458784d6db975cd0f3b6c4f9366dd"
+  },
+  {
+    "page": "docs/modding/TOOLS_AND_SCRIPTS.md",
+    "domain": "modding",
+    "source_repository": "eod-recomp",
+    "source_branch": "main",
+    "source_path": "tools/ + root *.py (main + pbr-layer2a)",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
+    "working_copy_modified": false,
+    "source_sha256": "870a9b76208677867f442c86398a43406472a0e6d0910c759c0e65effc5834e1"
   },
   {
     "page": "docs/modding/WORKSHOP_CATALOG.md",

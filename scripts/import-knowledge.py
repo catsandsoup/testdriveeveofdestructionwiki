@@ -130,7 +130,13 @@ def sanitize_prose(text: str) -> str:
     return "\n".join(out_lines) + "\n"
 
 
-def escape_mdx1(text: str, source: Path | None, dest: Path, mapping: dict[Path, Path]) -> str:
+def escape_mdx1(
+    text: str,
+    source: Path | None,
+    dest: Path,
+    mapping: dict[Path, Path],
+    valid_dests: set[Path] | None = None,
+) -> str:
     """Make arbitrary Markdown 100% safe for Docusaurus 2.4.3 / MDX 1."""
     out: list[str] = []
     fence_char: str | None = None
@@ -173,11 +179,16 @@ def escape_mdx1(text: str, source: Path | None, dest: Path, mapping: dict[Path, 
         target = m.group(2).strip()
         if target.startswith(("http://", "https://", "#", "mailto:", "pathname:///")):
             return m.group(0)
+        raw_target, _, anchor = target.partition("#")
         if source is not None:
-            raw_target, _, anchor = target.partition("#")
             resolved = (source.parent / raw_target).resolve()
             if resolved in mapping:
                 rel = os.path.relpath(mapping[resolved], dest.parent).replace("\\", "/")
+                return f"{prefix}({rel}{'#' + anchor if anchor else ''})"
+        if valid_dests is not None and raw_target.endswith(".md"):
+            dest_resolved = (dest.parent / raw_target).resolve()
+            if dest_resolved in valid_dests:
+                rel = os.path.relpath(dest_resolved, dest.parent).replace("\\", "/")
                 return f"{prefix}({rel}{'#' + anchor if anchor else ''})"
         # Convert image links to non-existent local assets into plain references.
         if prefix.startswith("!"):
@@ -946,6 +957,566 @@ def build_workshop_catalog_md(mods_repo: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _extract_file_summary(path: Path) -> str:
+    """Extract a concise first-sentence description from a Python, C/C++, shell, or SQL file."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        return ""
+    if path.suffix == ".py":
+        m = re.search(r'(?:"""|\'\'\')(.*?)(?:"""|\'\'\')', text[:2000], re.S)
+        if m:
+            for ln in m.group(1).strip().splitlines():
+                s = ln.strip()
+                if s:
+                    return s[:180]
+    for ln in text.splitlines()[:20]:
+        s = ln.strip()
+        if not s or s.startswith("#!") or s in ("#pragma once", "#ifdef __cplusplus", 'extern "C" {'):
+            continue
+        if s.startswith(("//", "#", "--", "/*")):
+            cleaned = re.sub(r"^(?://|#|--|/\*|\*)\s*", "", s).rstrip("*/").strip()
+            if cleaned and not cleaned.startswith(("---", "===", "include")):
+                return cleaned[:180]
+        elif s.startswith(("#include", "import ", "from ")):
+            continue
+        else:
+            break
+    return ""
+
+
+def build_codebase_and_build_map_md(main_repo: Path, shadows_repo: Path) -> str:
+    src_dir = main_repo / "src"
+    runtime_dir = main_repo / "runtime"
+    cmake_text = (main_repo / "CMakeLists.txt").read_text(encoding="utf-8")
+
+    # Classify all top-level src/*.{cpp,h} files by subsystem prefix
+    groups: list[tuple[str, str, list[str]]] = [
+        ("Online Multiplayer & Netplay", r"^(?:netplay_|join_link|ui_online_hub|audio_lobby_mix)", []),
+        ("Mutator Engine & Party Modes", r"^(?:mutator_|battle_royale|last_man|match_rules)", []),
+        ("Dares, Feats & Special Events", r"^(?:special_events|eve_tracker|extras|race_results|race_setup|race_replay)", []),
+        ("Paint Shop, Garage & Vinyls", r"^(?:paint_|vinyl_|native_garage|menu_car|hle_paintkit|hle_showroom)", []),
+        ("Battle AI, Bots & Weapons", r"^(?:battle_|chicken_|debris_pool|grid_spawn|car_damage|car_slots|bone_pose)", []),
+        ("Career, Saves & Progression", r"^(?:career_|hle_career|hle_dev_career|native_save)", []),
+        ("Native Plume Renderer & Scene Hooks", r"^(?:native_|render_|lod_|draw_distance|detail_fov|visual_car_list|hle_lod|hle_draw_distance|hle_camera|hle_hud|hle_movie|hle_stream)", []),
+        ("NASCAR & Custom Mod Content", r"^(?:hle_nascar_|nascar_|mod_|custom_map_|added_car_files|arcade_mod_badges|catalog_cache)", []),
+        ("Decompiled SLUS_209.10 Subsystems", r"^decomp_", []),
+        ("MMO Scaling, Physics & Simulation Pools", r"^(?:mmo_|guest_pool|vehicle_dynamics|session_start|game_patches|hle_recovery|hle_heapcheck|hle_log)", []),
+        ("MCP QA, Telemetry, Live Link & Crash Reports", r"^(?:agent_|live_link|crash_report_|play_stats|ui_menu_engine|ui_mode_huds)", []),
+    ]
+    other: list[str] = []
+
+    src_files = sorted(
+        p.name for p in src_dir.iterdir()
+        if p.is_file() and p.suffix in (".cpp", ".h") and " 2." not in p.name
+    )
+    # Pair .h/.cpp by stem
+    stems: dict[str, list[str]] = defaultdict(list)
+    for fn in src_files:
+        stems[Path(fn).stem].append(Path(fn).suffix)
+
+    for stem in sorted(stems):
+        exts = "/".join(sorted(stems[stem]))
+        entry = f"`src/{stem}` ({exts})"
+        matched = False
+        for _, pat, bucket in groups:
+            if re.match(pat, stem):
+                bucket.append(entry)
+                matched = True
+                break
+        if not matched:
+            other.append(entry)
+
+    # Subdirectories of src/ and runtime/
+    src_subdirs = []
+    for d in sorted(p for p in src_dir.iterdir() if p.is_dir()):
+        files = sorted(f.name for f in d.rglob("*") if f.is_file() and f.name != ".DS_Store")
+        src_subdirs.append((f"src/{d.name}/", len(files), ", ".join(f"`{x}`" for x in files[:16]) + (f" (+{len(files) - 16} more)" if len(files) > 16 else "")))
+
+    runtime_subdirs = []
+    for d in sorted(p for p in runtime_dir.iterdir() if p.is_dir()):
+        files = sorted(f.name for f in d.rglob("*") if f.is_file() and f.name != ".DS_Store" and " 2." not in f.name)
+        runtime_subdirs.append((f"runtime/{d.name}/", len(files), ", ".join(f"`{x}`" for x in files[:14]) + (f" (+{len(files) - 14} more)" if len(files) > 14 else "")))
+
+    # Extract CMake executables, libraries, and tests across root and sub-CMakeLists
+    cmake_files = [
+        main_repo / "CMakeLists.txt",
+        main_repo / "src" / "core" / "CMakeLists.txt",
+        main_repo / "src" / "cooker" / "CMakeLists.txt",
+        main_repo / "src" / "editor" / "CMakeLists.txt",
+        main_repo / "tools" / "native_kit" / "CMakeLists.txt",
+        main_repo / "tools" / "editor" / "CMakeLists.txt",
+        main_repo / "tools" / "creation_kit" / "CMakeLists.txt",
+    ]
+    exes: list[tuple[str, str]] = []
+    libs: list[tuple[str, str]] = []
+    tests: list[tuple[str, str]] = []
+    for cf in cmake_files:
+        if not cf.is_file():
+            continue
+        rel = str(cf.relative_to(main_repo))
+        txt = cf.read_text(encoding="utf-8")
+        for m in re.finditer(r"add_executable\(\s*([A-Za-z0-9_${}-]+)", txt):
+            exes.append((m.group(1), rel))
+        for m in re.finditer(r"add_library\(\s*([A-Za-z0-9_${}-]+)", txt):
+            libs.append((m.group(1), rel))
+        for m in re.finditer(r"add_test\(\s*NAME\s+([A-Za-z0-9_${}-]+)\s+COMMAND\s+([^\n)]+)", txt):
+            tests.append((m.group(1), m.group(2).strip()[:90]))
+
+    # Also capture extra test files in tests/ and tools/tests/
+    test_files_root = sorted(p.name for p in (main_repo / "tests").glob("*.cpp")) if (main_repo / "tests").is_dir() else []
+    test_files_shad = sorted(
+        p.name for p in (shadows_repo / "tests").glob("*.cpp")
+        if not (main_repo / "tests" / p.name).exists()
+    ) if (shadows_repo / "tests").is_dir() else []
+
+    lines = [
+        "# Complete Codebase, Runtime & CMake Build Map",
+        "",
+        "Exhaustive index of every C++ subsystem in `src/` and `runtime/`, every CMake executable and library target, and the automated `ctest` verification suite across `eod-recomp` (`main`) and `eod-recomp-shadows` (`pbr-layer2a`).",
+        "",
+        "## Summary Counts",
+        "",
+        "| Area | Count |",
+        "| :--- | ---: |",
+        f"| Top-level `src/` module stems | {len(stems)} ({len(src_files)} `.cpp`/`.h` files) |",
+        f"| `src/` sub-packages (`assets`, `cooker`, `core`, `editor`, `platform`) | {len(src_subdirs)} |",
+        f"| `runtime/` subsystems | {len(runtime_subdirs)} |",
+        f"| CMake executables | {len(exes)} |",
+        f"| CMake libraries | {len(libs)} |",
+        f"| Registered `ctest` cases | {len(tests)} |",
+        f"| Unit/integration test sources (`tests/*.cpp`) | {len(test_files_root)} (`+{len(test_files_shad)}` on `pbr-layer2a`) |",
+        "",
+        "## 1. `src/` Sub-Packages",
+        "",
+        "| Package | Files | Contents |",
+        "| :--- | ---: | :--- |",
+    ]
+    for pkg, cnt, listing in src_subdirs:
+        lines.append(f"| `{pkg}` | {cnt} | {listing} |")
+
+    lines += [
+        "",
+        "## 2. `src/` Modules by Subsystem",
+        "",
+        "| Subsystem | Count | Modules |",
+        "| :--- | ---: | :--- |",
+    ]
+    for title, _, bucket in groups:
+        lines.append(f"| **{title}** | {len(bucket)} | {', '.join(bucket)} |")
+    if other:
+        lines.append(f"| **Other `src/` Modules** | {len(other)} | {', '.join(other)} |")
+
+    lines += [
+        "",
+        "## 3. `runtime/` Subsystems",
+        "",
+        "| Subsystem | Files | Key Modules |",
+        "| :--- | ---: | :--- |",
+    ]
+    for pkg, cnt, listing in runtime_subdirs:
+        lines.append(f"| `{pkg}` | {cnt} | {listing} |")
+
+    lines += [
+        "",
+        "## 4. CMake Executables & Libraries",
+        "",
+        "| Kind | Target | Defined In |",
+        "| :--- | :--- | :--- |",
+    ]
+    for name, rel in libs:
+        lines.append(f"| Library | `{name}` | `{rel}` |")
+    for name, rel in exes:
+        lines.append(f"| Executable | `{name}` | `{rel}` |")
+
+    lines += [
+        "",
+        f"## 5. Registered `ctest` Verification Suite ({len(tests)} tests)",
+        "",
+        "| Test Name | Command |",
+        "| :--- | :--- |",
+    ]
+    for name, cmd in tests:
+        lines.append(f"| `{name}` | `{md_escape_cell(cmd)}` |")
+
+    if test_files_shad:
+        lines += [
+            "",
+            "### Additional Tests on `pbr-layer2a` (`eod-recomp-shadows`)",
+            "",
+            ", ".join(f"`tests/{t}`" for t in test_files_shad),
+            "",
+        ]
+
+    return "\n".join(lines) + "\n"
+
+
+def build_tools_and_scripts_md(main_repo: Path, shadows_repo: Path) -> str:
+    # 1. Root-level scripts
+    root_scripts = sorted(p for p in main_repo.iterdir() if p.is_file() and p.suffix in (".py", ".sh"))
+
+    # 2. Standalone apps / services / packages under tools/*/
+    tool_apps: list[tuple[str, str, int]] = []
+    app_descriptions = {
+        "crash_server": "Supabase PostgreSQL crash report & opt-in play-stats telemetry schema (`schema.sql`, `play_stats.sql`) queried via `eod --mcp`.",
+        "creation_kit": "Creation Kit CMake integration & protected-state helpers.",
+        "editor": "Native C++ World Editor standalone project (`CMakeLists.txt`, `src/`, `tests/`).",
+        "editor_macos": "Native macOS Swift Package (`Package.swift`) for the World Editor shell.",
+        "eod_blender_addon": "**EOD World Studio Bridge** — Blender 4.2+ two-way `.TRK` / `.eodworld` / `.CAR` import-export add-on (`blender_manifest.toml`, `eod_bridge.py`).",
+        "eod_mcp": "Standalone Python Asset & Mod Authoring MCP server (`eod://census/assets`, previews, manifests, packages, job runner).",
+        "formats": "Retail binary format parsers and `VALT` schema database (`imag`, `ilin`, `lang`, `layt`, `setu`, `valt_schema`, `valt_schema_rules`).",
+        "input_test": "DualShock 2 / keyboard / memory-card / pad RPC automated test harnesses.",
+        "join_page": "Static web redirect page (`index.html`) powering clickable Discord/chat Garage Code invite links.",
+        "kit_service": "Local HTTP/worker job & caching backend service for Creation Kit asset indexing and previews.",
+        "macos": "macOS `.app` bundle builder (`Info.plist.in`, `bundle.py`, Python kit bridge).",
+        "native_gallery": "Standalone C++20 community **Livery Gallery HTTP service** (`eod_gallery_service`) with creator tokens & `.eodlivery` packages.",
+        "native_kit": "Native C++20 Creation Kit library & CLI (`eod_kit_cli`, `eodmap_compiler`, `asset_library`, `scatter_brush`, `gizmo_geometry`, `navigation_checks`).",
+        "relay": "Standalone C++ **Garage Code Multiplayer Relay Server** (`main.cpp`, `relay_core.h`, `eod-garage-relay.service` systemd unit).",
+        "setup": "Legacy standalone setup helper (`eodsetup.cpp`, superseded by Unified Play Hub).",
+        "shaderc": "Offline HLSL/SPIR-V shader compiler wrapper (`shaderc.cpp`).",
+        "tests": "C++ unit and regression test sources for Plume, decomp modules, HUD, NASCAR hooks, and mods.",
+        "windows-smoke": "PowerShell & Python Windows release package smoke-test harness.",
+        "world_editor": "Frozen PySide6/Qt 6 World Editor & Car Studio (superseded by in-engine C++20 editor per `CPP20_ARCHITECTURE_SPEC.md`).",
+    }
+    for d in sorted(p for p in (main_repo / "tools").iterdir() if p.is_dir()):
+        if d.name in ("__pycache__", "third_party"):
+            continue
+        fcount = sum(1 for f in d.rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.name != ".DS_Store")
+        desc = app_descriptions.get(d.name, f"Tool subdirectory ({fcount} files).")
+        tool_apps.append((f"tools/{d.name}/", desc, fcount))
+
+    # 3. Top-level scripts in tools/ (main)
+    main_tool_files = sorted(
+        p for p in (main_repo / "tools").iterdir()
+        if p.is_file() and p.suffix in (".py", ".cpp", ".sh", ".mm")
+    )
+    main_names = {p.name for p in main_tool_files}
+
+    # 4. Additional PBR/remaster tools unique to eod-recomp-shadows/tools/
+    shad_tool_files = sorted(
+        p for p in (shadows_repo / "tools").iterdir()
+        if p.is_file() and p.suffix in (".py", ".cpp", ".sh", ".json") and p.name not in main_names
+    )
+
+    lines = [
+        "# Complete Tools, Scripts, Services & Add-Ons Catalog",
+        "",
+        "Exhaustive inventory of every standalone application, backend service, Blender add-on, recompiler script, asset converter, PBR packer, and test script across `eod-recomp` (`main`) and `eod-recomp-shadows` (`pbr-layer2a`).",
+        "",
+        "## 1. Root-Level Extraction & Binary FBX Tools",
+        "",
+        "| Script | Purpose |",
+        "| :--- | :--- |",
+    ]
+    for p in root_scripts:
+        lines.append(f"| `{p.name}` | {md_escape_cell(_extract_file_summary(p) or 'Root utility script')} |")
+
+    lines += [
+        "",
+        f"## 2. Standalone Services, Editors, MCP Servers & Add-Ons ({len(tool_apps)} packages)",
+        "",
+        "| Package | Files | Role |",
+        "| :--- | ---: | :--- |",
+    ]
+    for pkg, desc, cnt in tool_apps:
+        lines.append(f"| `{pkg}` | {cnt} | {md_escape_cell(desc)} |")
+
+    lines += [
+        "",
+        f"## 3. PBR & Graphics Remaster Tools (`eod-recomp-shadows/tools/` — {len(shad_tool_files)} branch-specific tools)",
+        "",
+        "| Tool | Purpose |",
+        "| :--- | :--- |",
+    ]
+    for p in shad_tool_files:
+        summary = _extract_file_summary(p) if p.suffix != ".json" else "Vertical-slice PBR material binding manifest JSON"
+        lines.append(f"| `tools/{p.name}` | {md_escape_cell(summary or 'PBR remaster tool')} |")
+
+    lines += [
+        "",
+        f"## 4. Core Scripts & CLI Utilities (`eod-recomp/tools/` — {len(main_tool_files)} scripts)",
+        "",
+        "| Script | Purpose |",
+        "| :--- | :--- |",
+    ]
+    for p in main_tool_files:
+        lines.append(f"| `tools/{p.name}` | {md_escape_cell(_extract_file_summary(p) or 'Repository utility script')} |")
+
+    return "\n".join(lines) + "\n"
+
+
+def build_valt_and_mod_formats_md(main_repo: Path) -> str:
+    # 1. Parse all VALT rules from tools/formats/valt_schema_rules.py
+    rules_py = (main_repo / "tools" / "formats" / "valt_schema_rules.py").read_text(encoding="utf-8")
+    valt_rules: list[tuple[str, str, str, str, str, str, str]] = []
+    for block_m in re.finditer(r'add\(\s*r?"""(.*?)"""\s*\)', rules_py, re.S):
+        for raw in block_m.group(1).splitlines():
+            ln = raw.strip()
+            if not ln or ln.startswith("##"):
+                continue
+            parts = [p.strip() for p in re.split(r"(?<= )\|(?= )", ln)]
+            if len(parts) >= 7:
+                valt_rules.append((parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6]))
+
+    # 2. Extract .eodmod package & manifest contract from runtime/mods/mod_types.h & mod_package.h
+    mod_types_h = (main_repo / "runtime" / "mods" / "mod_types.h").read_text(encoding="utf-8")
+    mod_pkg_h = (main_repo / "runtime" / "mods" / "mod_package.h").read_text(encoding="utf-8")
+    eodsave_h = (main_repo / "runtime" / "core" / "eodsave.h").read_text(encoding="utf-8")
+
+    # 3. Extract tool format docstrings (audio, trk, modl, tex, vif_mesh, rst0, valt)
+    fmt_tools = ["rst0.py", "trk.py", "modl.py", "vif_mesh.py", "tex.py", "audio.py", "valt.py", "world_graf.py", "world_collision.py"]
+    tool_docs: list[tuple[str, str]] = []
+    for fn in fmt_tools:
+        p = main_repo / "tools" / fn
+        if not p.is_file():
+            continue
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r'(?:"""|\'\'\')(.*?)(?:"""|\'\'\')', txt[:3000], re.S)
+        if m:
+            tool_docs.append((fn, m.group(1).strip()))
+
+    # Extract eodsave header comments
+    save_banner = "\n".join(
+        ln[2:].strip() for ln in eodsave_h.splitlines()[:15] if ln.startswith("//")
+    )
+
+    lines = [
+        "# VALT Tuning Schema, Mod Packages (`.eodmod`), Saves & Low-Level Formats",
+        "",
+        "Deep format specifications extracted directly from `tools/formats/valt_schema_rules.py`, `runtime/mods/mod_types.h`, `runtime/mods/mod_package.h`, `runtime/core/eodsave.h`, and `tools/{rst0,trk,modl,vif_mesh,tex,audio,valt,world_graf,world_collision}.py`.",
+        "",
+        "## 1. `.eodmod` Package & Manifest Format (Schema v2)",
+        "",
+        "Defined in `runtime/mods/mod_types.h` and `runtime/mods/mod_package.h`:",
+        "",
+        "- **Container:** Deterministic USTAR tar archive (`mtime = 0` on all members so identical inputs produce byte-identical packages).",
+        "- **Member Order:** Member 0 = `mod.json` (UTF-8 manifest, `schema = 2`), optional `preview.png`, followed by sorted `content/<relative_path>` payload entries.",
+        "- **Identity & Integrity:** `id` = 32 lowercase hex chars (permanent across versions); package fingerprint = streamed SHA-256 of the entire `.eodmod` file; every `files[]` entry stores relative forward-slash path, byte size, and 64-char SHA-256.",
+        "- **Safety Limits:** Maximum `100,000` files (`kMaxFiles`) and `8 GiB` (`kMaxTotalBytes`) per package; rejects `..` traversal, absolute/drive paths, symlinks, and unlisted members (atomic extract with rollback on failure).",
+        "- **Mod Kinds:** `track`, `car`, `skin`, `mode`, `gameplay`, `texture`, `music`, `audio`, `interface`. Cosmetic kinds (`skin`, `texture`, `music`, `audio`, `interface`) remain mountable even when \"Allow gameplay mods\" is disabled.",
+        "- **Retail Asset References:** `retail_refs[]` lists SHA-256 digests of retail disc files a mod depends on—retail assets are never bundled inside `.eodmod` packages.",
+        "",
+        "## 2. PS2 Memory Card Save Format (`.eodsave` / `HSCM` v3)",
+        "",
+        "Defined in `runtime/core/eodsave.h` (`BASLUS-20910DRIVEN/BASLUS-20910DRIVEN`):",
+        "",
+        "```text",
+        save_banner,
+        "```",
+        "",
+        "## 3. Low-Level Format Tool Specifications (`tools/*.py`)",
+        "",
+    ]
+    for fn, doc in tool_docs:
+        lines += [
+            f"### `tools/{fn}`",
+            "",
+            "```text",
+            doc,
+            "```",
+            "",
+        ]
+
+    lines += [
+        f"## 4. Complete `VALT` Key & Section Rules ({len(valt_rules)} traced rules)",
+        "",
+        "Key lookup contract (`0x00135C80` in `SLUS_209.10`): comparisons are case-insensitive, the first matching pair in a section wins, and missing keys inherit from the parent section. `#` matches any integer index; `*` matches any string.",
+        "",
+        "| Family | Section | Key | Label | Group | Unit | In-Game Effect |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
+    ]
+    for fam, sec, key, label, grp, unit, why in valt_rules:
+        lines.append(
+            f"| `{md_escape_cell(fam)}` | `{md_escape_cell(sec)}` | `{md_escape_cell(key)}` | {md_escape_cell(label)} | {md_escape_cell(grp)} | `{md_escape_cell(unit)}` | {md_escape_cell(why)} |"
+        )
+
+    return "\n".join(lines) + "\n"
+
+
+def build_gameplay_modes_and_services_md(main_repo: Path) -> str:
+    # 1. Extract Mutator presets from src/mutator_presets.h
+    mut_h = (main_repo / "src" / "mutator_presets.h").read_text(encoding="utf-8")
+    presets = re.findall(r"(PRESET_[A-Z0-9_]+)\s*=\s*(\d+)\s*,?(?:\s*//\s*(.*))?", mut_h)
+
+    # 2. Extract restored Dares & Cut Events from src/special_events.cpp
+    se_cpp = (main_repo / "src" / "special_events.cpp").read_text(encoding="utf-8")
+    dares = re.findall(r'\{\s*"(Dare \d+:[^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"', se_cpp)
+    restored_events = re.findall(r'\{\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*(\d+)\s*,\s*"([^"]+)"\s*\}', se_cpp)
+
+    # 3. Extract Native Gallery HTTP endpoints from tools/native_gallery/README.md
+    gallery_readme = (main_repo / "tools" / "native_gallery" / "README.md").read_text(encoding="utf-8")
+    gallery_endpoints = re.findall(r"^\|\s*(`(?:GET|POST|PUT|DELETE|PATCH)[^`]+`)\s*\|\s*([^|]+)\|", gallery_readme, re.M)
+
+    # 4. Extract Crash Server & Play Stats tables from tools/crash_server/*.sql
+    crash_sql = (main_repo / "tools" / "crash_server" / "schema.sql").read_text(encoding="utf-8")
+    crash_tables = re.findall(r"create table if not exists\s+([a-z0-9_.]+)", crash_sql, re.I)
+    crash_funcs = re.findall(r"create or replace function\s+([a-z0-9_.]+)\s*\(", crash_sql, re.I)
+    play_sql_path = main_repo / "tools" / "crash_server" / "play_stats.sql"
+    play_tables = re.findall(r"create table if not exists\s+([a-z0-9_.]+)", play_sql_path.read_text(encoding="utf-8"), re.I) if play_sql_path.is_file() else []
+
+    # 5. Extract Asset/Mod MCP server URI templates from tools/eod_mcp/content.py
+    mcp_content = (main_repo / "tools" / "eod_mcp" / "content.py").read_text(encoding="utf-8")
+    mcp_templates = re.findall(r'\(\s*"(eod://[^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)', mcp_content)
+
+    lines = [
+        "# Custom Party Modes, Restored Dares & Community Backend Services",
+        "",
+        "Technical reference for the built-in Mutator Engine gametypes, restored disc Dares & cut events, and the self-hostable C++/SQL backend services shipped with `eod-recomp`.",
+        "",
+        "## 1. Mutator Engine & Online Party Modes (`src/mutator_*`)",
+        "",
+        "Track-anchored spatial zones (`arena_center` / `spline_pct`) let every preset run cleanly across Homebase and all 16 retail tracks (plus custom/NASCAR tracks).",
+        "",
+        "| Preset Enum | ID | Notes |",
+        "| :--- | ---: | :--- |",
+    ]
+    for pname, pid, note in presets:
+        lines.append(f"| `{pname}` | `{pid}` | {md_escape_cell(note or 'Active built-in gametype preset')} |")
+
+    lines += [
+        "",
+        "- **Key source files:** `src/mutator_engine.{h,cpp}`, `src/mutator_schema.h`, `src/mutator_presets.h`, `src/mutator_triggers.{h,cpp}`, `src/mutator_warp.{h,cpp}`, `src/mutator_hooks.h`, `src/mutator_native_bridge.cpp`, `src/battle_royale.h`, `src/last_man.{h,cpp}`, `src/netplay_modes_sync.{h,cpp}`, `src/ui_mode_huds.{h,cpp}`.",
+        "",
+        "## 2. Restored Dares, Feats & Cut Retail Events (`src/special_events.*`)",
+        "",
+        "Exposes all 30 disc Dares (including 4 hidden championship Eves) and cut retail events directly into the Unified UI and online lobbies, with honest completion tracking in `<user data>/saves/dares.json`.",
+        "",
+    ]
+    if restored_events:
+        lines += [
+            "### Restored Cut Retail Events",
+            "",
+            "| Event Name | Event Type | Type ID | Description |",
+            "| :--- | :--- | ---: | :--- |",
+        ]
+        for name, etype, tid, about in restored_events:
+            lines.append(f"| {md_escape_cell(name)} | `{md_escape_cell(etype)}` | `{tid}` | {md_escape_cell(about)} |")
+        lines.append("")
+
+    if dares:
+        lines += [
+            f"### Disc Dares Catalog ({len(dares)} entries detected)",
+            "",
+            "| Dare | Track | Required Car |",
+            "| :--- | :--- | :--- |",
+        ]
+        for dname, dtrack, dcar in dares:
+            lines.append(f"| {md_escape_cell(dname)} | {md_escape_cell(dtrack)} | {md_escape_cell(dcar)} |")
+        lines.append("")
+
+    lines += [
+        "## 3. Standalone Backend Services & Community Infrastructure",
+        "",
+        "### Garage Code Multiplayer Relay (`tools/relay/`)",
+        "- **Components:** `tools/relay/main.cpp`, `tools/relay/relay_core.h`, `tools/relay/eod-garage-relay.service` (systemd unit).",
+        "- **Client integration:** `src/netplay_relay.{h,cpp}`, `src/netplay_link.{h,cpp}`, `src/join_link.{h,cpp}`, and `tools/join_page/index.html` (shareable Discord/chat invite URLs that deep-link straight into the lobby).",
+        "- **Local QA isolation:** `online_start` in `src/agent_mcp.cpp` spawns a private loopback relay so multi-client automated tests never touch public lobbies unless `live: true` is set.",
+        "",
+        "### Native Livery Gallery Service (`tools/native_gallery/`)",
+        "- **Binary target:** `eod_gallery_service <storage_dir> <port>` (configured client-side via `EOD_GALLERY_ENDPOINT`; local/offline fallback when unset).",
+        "- **Storage:** Atomic `gallery.json` metadata + immutable content-addressed `.eodlivery` packages under `livery_share/cache/`.",
+    ]
+    if gallery_endpoints:
+        lines += [
+            "",
+            "| Endpoint | Behaviour |",
+            "| :--- | :--- |",
+        ]
+        for ep, beh in gallery_endpoints:
+            lines.append(f"| {ep} | {md_escape_cell(beh)} |")
+
+    lines += [
+        "",
+        "### Privacy-Preserving Crash Report & Play-Stats Backend (`tools/crash_server/`)",
+        "- **Architecture:** Supabase PostgreSQL schema with Row-Level Security enabled and no public web API table exposure; clients submit via RPC (`submit_crash`) while authenticated readers inspect reports via hashed bearer tokens (`crash.readers`) through `eod --mcp`'s `crash_reports` and `play_stats` tools.",
+        f"- **Crash schema tables (`schema.sql`):** {', '.join(f'`{t}`' for t in crash_tables) or 'see `tools/crash_server/schema.sql`'}",
+        f"- **Crash RPC functions:** {', '.join(f'`{f}`' for f in crash_funcs) or 'see `tools/crash_server/schema.sql`'}",
+        f"- **Opt-in play-stats tables (`play_stats.sql`):** {', '.join(f'`{t}`' for t in play_tables) or 'see `tools/crash_server/play_stats.sql`'}",
+        "",
+        "### Asset & Mod Authoring MCP Server (`tools/eod_mcp/`)",
+        "- **Purpose:** Separate Python MCP server exposing the disc asset census, mip-0 texture previews, export manifests, mod packages, and background job queues.",
+    ]
+    if mcp_templates:
+        lines += [
+            "",
+            "| Resource URI Template | Description | MIME Type |",
+            "| :--- | :--- | :--- |",
+        ]
+        for uri, desc, mime in mcp_templates:
+            lines.append(f"| `{uri}` | {md_escape_cell(desc)} | `{mime}` |")
+
+    return "\n".join(lines) + "\n"
+
+
+def build_function_census_md(main_repo: Path) -> str:
+    funcs_h = (main_repo / "gen" / "funcs.h").read_text(encoding="utf-8")
+    all_funcs = sorted(set(int(m, 16) for m in re.findall(r"\bvoid\s+f_([0-9A-Fa-f]{8})\(void\);", funcs_h)))
+
+    sym_text = (main_repo / "config" / "symbols.txt").read_text(encoding="utf-8")
+    sym_addrs = set(int(m, 16) for m in re.findall(r"^([0-9A-Fa-f]{8})\s+\S+", sym_text, re.M))
+
+    hle_text = (main_repo / "config" / "hle.txt").read_text(encoding="utf-8")
+    hle_wrap = set(int(m, 16) for m in re.findall(r"^([0-9A-Fa-f]{8})\s+wrap\b", hle_text, re.M))
+    hle_rep = set(int(m, 16) for m in re.findall(r"^([0-9A-Fa-f]{8})\s+replace\b", hle_text, re.M))
+
+    decomp_addrs: set[int] = set()
+    for p in (main_repo / "src").glob("decomp_*.cpp"):
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        for m in re.findall(r"\bf_(00[0-9A-Fa-f]{6})\b", txt):
+            decomp_addrs.add(int(m, 16))
+
+    # Bucket into 64 KiB address ranges
+    buckets: dict[int, dict[str, int]] = defaultdict(lambda: {"total": 0, "sym": 0, "wrap": 0, "rep": 0, "decomp": 0})
+    for a in all_funcs:
+        b = a & 0xFFFF0000
+        buckets[b]["total"] += 1
+        if a in sym_addrs:
+            buckets[b]["sym"] += 1
+        if a in hle_wrap:
+            buckets[b]["wrap"] += 1
+        if a in hle_rep:
+            buckets[b]["rep"] += 1
+        if a in decomp_addrs:
+            buckets[b]["decomp"] += 1
+
+    lo = f"0x{all_funcs[0]:08X}" if all_funcs else "N/A"
+    hi = f"0x{all_funcs[-1]:08X}" if all_funcs else "N/A"
+
+    lines = [
+        "# SLUS_209.10 Static Function Census & Decomp Coverage",
+        "",
+        "High-level address-space map computed directly from `gen/funcs.h`, `config/symbols.txt`, `config/hle.txt`, and `src/decomp_*.cpp` (contains summary counts only—no generated C code is published).",
+        "",
+        "## Executable Totals",
+        "",
+        "| Metric | Value |",
+        "| :--- | ---: |",
+        f"| Total statically lifted `SLUS_209.10` functions (`gen/funcs.h`) | {len(all_funcs):,} |",
+        f"| Address span | `{lo}` – `{hi}` |",
+        f"| Named symbols (`config/symbols.txt`) | {len(sym_addrs):,} |",
+        f"| HLE `wrap` hooks (`config/hle.txt`) | {len(hle_wrap):,} |",
+        f"| HLE `replace` hooks (`config/hle.txt`) | {len(hle_rep):,} |",
+        f"| Functions referenced in portable C++ `src/decomp_*.cpp` | {len(decomp_addrs):,} |",
+        "",
+        "## Coverage by 64 KiB Code Region",
+        "",
+        "| Address Range | Total Functions | Named Symbols | HLE `wrap` | HLE `replace` | Referenced in `decomp_*` |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for b in sorted(buckets):
+        st = buckets[b]
+        lines.append(
+            f"| `0x{b:08X}`–`0x{b + 0xFFFF:08X}` | {st['total']:,} | {st['sym']:,} | {st['wrap']:,} | {st['rep']:,} | {st['decomp']:,} |"
+        )
+
+    lines += [
+        "",
+        "For individual function names and hook descriptions, see [SLUS_209.10 Symbol Map & HLE Hook Registry](SYMBOLS_AND_HLE.md) and [Decompiled SLUS_209.10 Subsystems](../decomp/DECOMP_SUBSYSTEMS.md).",
+        "",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 # ---------------------------------------------------------------------------
 # Main orchestration
 # ---------------------------------------------------------------------------
@@ -1103,6 +1674,89 @@ def main() -> None:
             "body": build_binary_formats_md(main_repo, shadows_repo),
         },
         {
+            "dest": docs_root / "retail" / "VALT_AND_MOD_FORMATS.md",
+            "domain": "retail",
+            "subcategory": "file-formats",
+            "evidence": "extracted-from-code",
+            "platform": "PS2 SLUS_209.10 / Mod & Save Formats",
+            "repo_name": main_repo.name,
+            "branch": main_branch,
+            "head": main_head,
+            "source_path": "tools/formats/valt_schema_rules.py + runtime/mods/mod_package.h + runtime/core/eodsave.h + tools/*.py",
+            "source_files": [
+                main_repo / "tools" / "formats" / "valt_schema_rules.py",
+                main_repo / "runtime" / "mods" / "mod_types.h",
+                main_repo / "runtime" / "mods" / "mod_package.h",
+                main_repo / "runtime" / "core" / "eodsave.h",
+            ],
+            "body": build_valt_and_mod_formats_md(main_repo),
+        },
+        {
+            "dest": docs_root / "retail" / "FUNCTION_CENSUS.md",
+            "domain": "retail",
+            "subcategory": "symbols-and-hle",
+            "evidence": "extracted-from-code",
+            "platform": "PS2 SLUS_209.10",
+            "repo_name": main_repo.name,
+            "branch": main_branch,
+            "head": main_head,
+            "source_path": "gen/funcs.h + config/symbols.txt + config/hle.txt",
+            "source_files": [
+                main_repo / "gen" / "funcs.h",
+                main_repo / "config" / "symbols.txt",
+                main_repo / "config" / "hle.txt",
+            ],
+            "body": build_function_census_md(main_repo),
+        },
+        {
+            "dest": docs_root / "engine" / "CODEBASE_AND_BUILD_MAP.md",
+            "domain": "engine",
+            "subcategory": "architecture-and-core",
+            "evidence": "extracted-from-code",
+            "platform": "PC/Mac Native Remaster (main + pbr-layer2a)",
+            "repo_name": main_repo.name,
+            "branch": main_branch,
+            "head": main_head,
+            "source_path": "CMakeLists.txt + src/ + runtime/",
+            "source_files": [main_repo / "CMakeLists.txt"],
+            "body": build_codebase_and_build_map_md(main_repo, shadows_repo),
+        },
+        {
+            "dest": docs_root / "engine" / "GAMEPLAY_MODES_AND_SERVICES.md",
+            "domain": "engine",
+            "subcategory": "modes-and-services",
+            "evidence": "extracted-from-code",
+            "platform": "PC/Mac Native Remaster & Backend Services",
+            "repo_name": main_repo.name,
+            "branch": main_branch,
+            "head": main_head,
+            "source_path": "src/mutator_presets.h + src/special_events.cpp + tools/{relay,native_gallery,crash_server,eod_mcp}/",
+            "source_files": [
+                main_repo / "src" / "mutator_presets.h",
+                main_repo / "src" / "special_events.cpp",
+                main_repo / "tools" / "native_gallery" / "README.md",
+                main_repo / "tools" / "crash_server" / "schema.sql",
+            ],
+            "body": build_gameplay_modes_and_services_md(main_repo),
+        },
+        {
+            "dest": docs_root / "modding" / "TOOLS_AND_SCRIPTS.md",
+            "domain": "modding",
+            "subcategory": "tools-and-scripts",
+            "evidence": "extracted-from-code",
+            "platform": "eod-recomp + eod-recomp-shadows Toolchains",
+            "repo_name": main_repo.name,
+            "branch": main_branch,
+            "head": main_head,
+            "source_path": "tools/ + root *.py (main + pbr-layer2a)",
+            "source_files": [
+                main_repo / "extract_all.py",
+                main_repo / "fbx_writer.py",
+                shadows_repo / "tools" / "pbr_audit.py",
+            ],
+            "body": build_tools_and_scripts_md(main_repo, shadows_repo),
+        },
+        {
             "dest": docs_root / "decomp" / "DECOMP_SUBSYSTEMS.md",
             "domain": "decomp",
             "subcategory": "subsystems-and-parity",
@@ -1194,6 +1848,45 @@ def main() -> None:
             }
         )
 
+    # Curated deep-dive architecture pages maintained under authored/<domain>/*.md
+    authored_meta = {
+        "CAR_MODELS_AND_DAMAGE.md": ("vehicles-and-damage", "code-verified-architecture", "PS2 SLUS_209.10 / Native Plume / 128-Car"),
+        "TRACK_MODELS_AND_WORLD.md": ("tracks-and-world", "code-verified-architecture", "PS2 SLUS_209.10 / EODCOOK v9"),
+        "PS2_VS_PLUME_ARCHITECTURE.md": ("rendering-and-plume", "code-verified-architecture", "PS2 GS/VU vs Plume Classic vs pbr-layer2a"),
+        "ONLINE_NETPLAY_AND_STREAMING.md": ("online-multiplayer", "code-verified-architecture", "Netplay v28 / v3 / Mod & Livery Streaming / Joint Play"),
+        "NASCAR_PIPELINE_COMPLETE.md": ("nascar-pipelines", "code-verified-architecture", "NASCAR Dirt to Daytona -> EOD C++20 Converter & HLE"),
+    }
+    authored_root = root / "authored"
+    if authored_root.is_dir():
+        for src in sorted(authored_root.rglob("*.md")):
+            rel_authored = src.relative_to(authored_root)
+            domain = rel_authored.parts[0]
+            dest = docs_root / rel_authored
+            subcat, ev, plat = authored_meta.get(
+                src.name, ("architecture", "code-verified-architecture", "PC/Mac Native Remaster")
+            )
+            mapping[src.resolve()] = dest
+            generated_specs.append(
+                {
+                    "dest": dest,
+                    "domain": domain,
+                    "subcategory": subcat,
+                    "evidence": ev,
+                    "platform": plat,
+                    "repo_name": main_repo.name,
+                    "branch": f"{main_branch}+{shadows_branch}",
+                    "head": main_head,
+                    "source_path": f"authored/{rel_authored.as_posix()} (verified against eod-recomp@{main_head[:8]} & eod-recomp-shadows@{shadows_head[:8]})",
+                    "source_files": [src],
+                    "body": src.read_text(encoding="utf-8"),
+                }
+            )
+
+    valid_dests: set[Path] = {
+        *(item["dest"].resolve() for item in imported_items),
+        *(spec["dest"].resolve() for spec in generated_specs),
+    }
+
     manifest: list[dict[str, Any]] = []
     index_entries: list[dict[str, Any]] = []
     sidebar_tree: dict[str, dict[str, list[str]]] = {}
@@ -1215,7 +1908,7 @@ def main() -> None:
         platform: str,
     ) -> None:
         cleaned = sanitize_prose(raw_text)
-        mdx_safe = escape_mdx1(cleaned, source, dest, mapping)
+        mdx_safe = escape_mdx1(cleaned, source, dest, mapping, valid_dests)
         title, mdx_safe = ensure_h1(mdx_safe, dest.stem.replace("_", " ").title())
         raw_clean = ensure_h1(cleaned, title)[1]
 

@@ -50,7 +50,7 @@ Live implementation status extracted from the `eod-recomp-shadows` repository (`
 - **Volumetric Lit Dust & Smoke (Phase 3A/3B):** Backlit daytime dust plumes and floodlight/fire-lit night smoke.
 - **Hardware BC7 (`EODHTX2`) & Reprojection TAA (Phase 4A–4C):** All 14 tracks and 37 vehicles packed into 4× smaller hardware BC7 textures paired with anti-ghosting reprojection TAA.
 
-For the complete adversarial audit of remaining delivery-boundary gaps, `H1–H16` heuristic elimination, offline cooker v8→v9 changes, and `G1–G10` MCP acceptance gates, see [Wreckfest 2–Grade Deep Audit & Plan] (`WRECKFEST2_DEEP_AUDIT_AND_PLAN.md`, source checkout).
+For the complete adversarial audit of remaining delivery-boundary gaps, `H1–H16` heuristic elimination, offline cooker v8→v9 changes, and `G1–G10` MCP acceptance gates, see [Wreckfest 2–Grade Deep Audit & Plan](WRECKFEST2_DEEP_AUDIT_AND_PLAN.md).
 
 ## Files Modified Relative to `main`
 

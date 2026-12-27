@@ -10,13 +10,15 @@ module.exports = {
           "type": "category",
           "label": "File Formats",
           "items": [
-            "retail/BINARY_FORMATS"
+            "retail/BINARY_FORMATS",
+            "retail/VALT_AND_MOD_FORMATS"
           ]
         },
         {
           "type": "category",
           "label": "Symbols And Hle",
           "items": [
+            "retail/FUNCTION_CENSUS",
             "retail/SYMBOLS_AND_HLE"
           ]
         },
@@ -25,6 +27,20 @@ module.exports = {
           "label": "Tracks And Events",
           "items": [
             "retail/RETAIL_EVENTS"
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Tracks And World",
+          "items": [
+            "retail/TRACK_MODELS_AND_WORLD"
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Vehicles And Damage",
+          "items": [
+            "retail/CAR_MODELS_AND_DAMAGE"
           ]
         }
       ]
@@ -46,14 +62,23 @@ module.exports = {
           "type": "category",
           "label": "Architecture And Core",
           "items": [
+            "engine/CODEBASE_AND_BUILD_MAP",
             "engine/CPP20_ARCHITECTURE_SPEC"
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Modes And Services",
+          "items": [
+            "engine/GAMEPLAY_MODES_AND_SERVICES"
           ]
         },
         {
           "type": "category",
           "label": "Online Multiplayer",
           "items": [
-            "engine/MP_LOBBY_SPEC"
+            "engine/MP_LOBBY_SPEC",
+            "engine/ONLINE_NETPLAY_AND_STREAMING"
           ]
         },
         {
@@ -72,6 +97,13 @@ module.exports = {
           "label": "Releases",
           "items": [
             "engine/RELEASE_HISTORY"
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Rendering And Plume",
+          "items": [
+            "engine/PS2_VS_PLUME_ARCHITECTURE"
           ]
         },
         {
@@ -137,7 +169,15 @@ module.exports = {
           "label": "Nascar Pipelines",
           "items": [
             "modding/NASCAR_CAR_MODS_SPEC",
+            "modding/NASCAR_PIPELINE_COMPLETE",
             "modding/NASCAR_TRACK_MODS_SPEC"
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Tools And Scripts",
+          "items": [
+            "modding/TOOLS_AND_SCRIPTS"
           ]
         },
         {

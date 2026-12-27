@@ -234,6 +234,154 @@ traced or the effect is clear from the value pattern; low = inferred from the na
 
 ---
 
+<!-- doc:retail/CAR_MODELS_AND_DAMAGE repo:eod-recomp@ddb3be7d -->
+# Car Models, Bone Deformation, Interiors & 128-Car Slots
+
+Complete technical specification of how vehicles are stored on the retail `SLUS_209.10` disc, decoded into native Plume meshes, deformed by collisions (`Bone.mvl`), rendered in exterior/cockpit views, and scaled from 20 to 128 simultaneous cars in `eod-recomp`.
+
+## 1. Retail `.CAR` Archive & Mesh Pipeline
+
+- **Container format:** `0TSR` v6 archive (`src/cooker/archive.cpp`, `src/cooker/retail_formats.h`) with MSB-first CRC32 (poly `0x04C11DB7`) per member.
+- **Retail vehicle archives:** Every drivable vehicle, special vehicle (`AMBULA_1.CAR`, `BUS.CAR`, `HEARSE.CAR`, `TAXI.CAR`), and trailer (`TRAILER.CAR`..`TRAILER5.CAR`) lives in `DATA/CAR/*.CAR` (37 retail vehicles total across all classes plus trailers, classified across all 3,961 texture rows in `asset_remaster_manifest.csv`).
+- **Cooked output:** `eod_cooker` (`src/cooker/cook.cpp`) compiles each `.CAR` into a 128-byte-aligned SoA `cooked/cars/<NAME>.eodcar` (`EODCOOK`, `FileKind::Car = 'CAR '`, `kAssetSchemaVersion = 9`).
+- **Geometry & strip decoding (`src/cooker/geometry.cpp`, `runtime/render/vif_mesh.h/.cpp`):**
+  - `MODL` v9 headers (`0x58` bytes: `sub_ver`, `hdr_size`, `data_sz`, `part_slots`, bounding sphere `radius, cx, cy, cz`) wrap `4SPS` mesh parts and PS2 VIF unpack streams.
+  - Each decoded vertex (`vif_mesh::Vertex`) carries model-space `pos[3]`, `pos_w` (translation weight for skinned programs), `normal[3]` (`(byte - 128) / 127`), `uv[2]` (GS convention, `t` down), PS2 vertex color `color[4]` (`0x80 = 1.0`), 2-bone skinning indices `bone[2]`, weights `weight[2]` (`(word - 32768) / 256`), and raw `aux[4]` bytes from VU1 qword 150+.
+  - Parallel `DentBinding` (`uint16_t bone[2]`, `float weight[2]`, `bool valid`) is retained directly from VIF program `0x2E0` so runtime deformation runs natively on the GPU/CPU without re-running VU1.
+
+### VU1 Vehicle Skinning Programs (`runtime/render/vif_mesh.h`)
+
+| `Skin` Mode | VU1 Program / `MSCAL` | Target Meshes | Equation |
+| :--- | :--- | :--- | :--- |
+| `Skin::None` | Rigid static | Track geometry, rigid props, wheels | `p` |
+| `Skin::Offset` | `0x2E0` (`MSCAL 0x5C`) | Car bodies & deformable panels | `p + wa * D[bone_a] + wb * D[bone_b]` (dent offsets at VU1 qword `bone + 143`, uploaded to qword `0x90`) |
+| `Skin::Partial` | `0x2E0` (`V1-8` unpack) | Single-bone deformable strips | VIF broadcasts 1 byte across all 4 lanes (`bone_a == bone_b`) |
+| `Skin::Matrix` | `0x318` (`MSCAL 0x63`) | Drivers & pedestrians | `wa * (M_a * p) + wb * (M_b * p)` (columns at `bone + 144..147`) |
+
+## 2. Collision Damage, `Bone.mvl` Dents & Detachable Panels
+
+Decompiled into bit-exact portable C++ (`src/car_damage.cpp`, `src/bone_pose.cpp`, `src/decomp_vehicle_interactions.{h,cpp}`) and verified via `EOD_DIFF=1`:
+
+| `SLUS_209.10` Addr | Function | Role |
+| :--- | :--- | :--- |
+| `0x0017B918` | `ContactRecord` | Appends a `0x24`-byte contact record from pool `0x3CE3F0` to `obj+0x190` (16 slots, count at `obj+0x1D0`), then tail-calls `0x17B818`. |
+| `0x0018AFE0` | `CarSetupDamageAndPanels` | Locates the 8 detachable panel helpers and bone indices (`car+0x13E8`), bone count (`car+0x4B4`), damage multiplier (`car+0x4B0`), and copies matrix block `car+0x14A8 -> car+0x1754`. |
+| `0x0018C6B8` | `CarDentBone` | Deforms `Bone.mvl` dent vectors and propagates deformation across spring-linked neighbor bones (`0x0018C6B8..0x0018CA94`). |
+| `0x0018CA98` | `CarApplyCollisionDamage` | Invoked by `0x189CD0` post-impulse: dents nearest `Bone.mvl` bones (`car+0x4B8`), detaches panels past distance table `0x44AE68` (`0x1E0DC8`), updates damage scalar & wreck state. |
+| `0x0018C148` | `CarCommitVisualDentsAndPanels` | Decays dents, commits `part_vis_mask`, and computes loose-panel wobble transforms. |
+| `0x0018D878` / `0x0018DA38` | `CarApplyDamageSnapshot` / `CarCaptureDamageSnapshot` | Quantized pack/unpack of damage, wreck state, bone dents, and detached panels for replays and online netplay (`K_DAMAGE_DETAIL` / `K_DAMAGE_SYNC`). |
+| `0x002189C8` / `0x00218C38` | `VisualCarSubmitModel` / attached part submit | Scopes body and part render submissions to the vehicle instance's `InstanceAppearances` livery ID (`src/native_garage_appearance.h`) and uploads dent offsets (`car+0x4B8`). |
+
+### Key `Car` Struct Offsets (`SLUS_209.10`, `src/car_damage.cpp`)
+
+| Offset | Field / Layout |
+| :--- | :--- |
+| `+0x1DC` | `car_index` |
+| `+0x25C` | Pointer to damage model `M`: `M+0x1C` bone count; bones at `M+0x20 + 0x34*i` (`[0]` dent slot, `[1..3]` dent min, `[4..6]` dent max, `[7..9]` rest pos, `[10]` full-dent len, `[12]` fixed flag); panel bounding boxes at `M+0x2150 + 0x18*bit` |
+| `+0x260` | Controller pointer (`vtable+0x34 Impair(other)`, `vtable+0x3C IsWrecked()`) |
+| `+0x4B0` / `+0x4B4` | Damage multiplier / active bone count |
+| `+0x4B8` | Dent offsets array: 12 bytes/slot (`x, y, z`; low byte of `z` encodes dent shade `0x20..0x80` read by VU1 `0x2E0` / native shader) |
+| `+0x13E8` | 8 panel states (`[8] x 0x18`: `[0]` node, `[1]` bone, `[5]` state `2 = loose`, `3 = detached`) |
+| `+0x1A00` | 4 wheels (`[4] x 0x54`: `[0]` radius, `+0x20` hub, `+0x50` flags where `0x80 = tossed`) |
+| `+0x1BE8` / `+0x1BEC` | Wreck state (`0` intact, `1..4` damaged, `10/11/12` wrecked) / normalized damage `0.0..1.0` |
+| `+0x1BF4` / `+0x1C04` | Damage flash / side a wheel detached from |
+
+## 3. Vehicle Interiors, Garage & Per-Instance Appearance
+
+- **Cockpit vs Exterior Cabin (`runtime/render/cooked_interior.h`, `docs/remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN.md` §4.2):**
+  - Path A (1st-person cockpit view): dedicated cockpit interior geometry cleared with `SceneClearTarget::ViewDepth` before drawing per split-screen viewport.
+  - Path B (3rd-person exterior view): LOD0 exterior body + interior cabin meshes (`NB_CAR_INTERIOR_AND_PARTS`, 33 entries in `asset_remaster_manifest.csv`) + driver character (`NB_DRIVER_CHARACTER`, `Driver.tex`/`Driver.tm0`, `Helmet.tex`).
+- **Per-Instance Livery Isolation (`src/native_garage_appearance.h`):** `InstanceAppearances` maps each `owner` vehicle instance to its own live Plume `livery_id` (`uint64_t`), so stock cars and multiple custom-painted instances of the same cooked `.eodcar` share one GPU mesh while rendering distinct liveries and finish parameters.
+- **Native Garage & Mechanical Parts (`src/native_garage*.h`, `src/career_upgrades.{h,cpp}`):** Retail parts (`native_garage_retail_parts.h`) describe mechanical tuning upgrades (engine, suspension, armor, tires) read directly from disc assets rather than interchangeable body kits; Paint Shop edits the car's UV-mapped body domain (`paint_uv_domain.h`) and interior dye (`paint_interior.h`) without mutating presentation room geometry (`native_garage_scene.h`).
+
+## 4. Scaling from 20 Cars to 128 Cars & Lifting the 7-Chassis Cap
+
+- **Retail PS2 limits:** `CarMgrInit` (`0x002134A0`) allocated `CarMgr::info` at `0x1818` bytes (`20` records × `0x12C` + two 20-word index tables A/B), and retail session loading capped distinct chassis archetypes at 7 unique models (`src/decomp_session_eve.h`).
+- **128-car native expansion (`src/car_slots.cpp`, `src/battle_layout.h`, `src/mmo_entity_pools.{h,cpp}`, `src/grid_spawn.{h,cpp}`):**
+  - `0x002134A0` is replaced in `src/car_slots.cpp` to allocate `battle_layout::kCarMgrSize` sized for `kMaxCars` (128), while `tools/recomp.py` `IMM_REMAP` rewrites all immediate field offsets in `0x00212FE0..0x00213450` to match the expanded layout.
+  - `src/mmo_entity_pools.cpp` and `src/guest_pool.cpp` expand dynamic entity, contact, and debris pools (`src/debris_pool.cpp`) so 32–128 simultaneous cars run without exhausting EE scratch/pool allocators.
+  - All vehicle textures, meshes, and cooked parts stay resident in modern VRAM for the full race (zero VRAM paging or LOD pop-in).
+
+## 5. Blender, FBX & Custom Vehicle Tooling
+
+- **Export / Import CLI:** `tools/vehicle_export.py`, `tools/vehicle_import.py`, `tools/vehicle_materials.py`, `tools/create_custom_car.py`, `tools/dent_preview.py`, `tools/modl.py`, `tools/vif_mesh.py`.
+- **Two-way Blender 4.2+ Bridge:** `tools/eod_blender_addon/` (`EOD World Studio Bridge`) imports and exports `.CAR` vehicle meshes, textures, and UV layouts directly.
+- **NASCAR Vehicle Extensions:** `src/cooker/nascar_car.{h,cpp}`, `src/mod_cars.{h,cpp}`, `src/hle_nascar_class.{h,cpp}`, `src/hle_nascar_wheels.cpp`, and `src/hle_nascar_audio.{h,cpp}` lift the retail 4-class, 10-paint-per-chassis, and 8-wheel-class caps for custom and NASCAR vehicle packs.
+
+
+---
+
+<!-- doc:retail/FUNCTION_CENSUS repo:eod-recomp@ddb3be7d -->
+# SLUS_209.10 Static Function Census & Decomp Coverage
+
+High-level address-space map computed directly from `gen/funcs.h`, `config/symbols.txt`, `config/hle.txt`, and `src/decomp_*.cpp` (contains summary counts only—no generated C code is published).
+
+## Executable Totals
+
+| Metric | Value |
+| :--- | ---: |
+| Total statically lifted `SLUS_209.10` functions (`gen/funcs.h`) | 13,481 |
+| Address span | `0x00100000` – `0x003BBD48` |
+| Named symbols (`config/symbols.txt`) | 356 |
+| HLE `wrap` hooks (`config/hle.txt`) | 405 |
+| HLE `replace` hooks (`config/hle.txt`) | 29 |
+| Functions referenced in portable C++ `src/decomp_*.cpp` | 650 |
+
+## Coverage by 64 KiB Code Region
+
+| Address Range | Total Functions | Named Symbols | HLE `wrap` | HLE `replace` | Referenced in `decomp_*` |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `0x00100000`–`0x0010FFFF` | 247 | 3 | 4 | 0 | 8 |
+| `0x00110000`–`0x0011FFFF` | 349 | 9 | 18 | 0 | 54 |
+| `0x00120000`–`0x0012FFFF` | 424 | 16 | 23 | 15 | 55 |
+| `0x00130000`–`0x0013FFFF` | 463 | 3 | 5 | 0 | 27 |
+| `0x00140000`–`0x0014FFFF` | 321 | 0 | 23 | 0 | 41 |
+| `0x00150000`–`0x0015FFFF` | 341 | 1 | 5 | 0 | 14 |
+| `0x00160000`–`0x0016FFFF` | 432 | 10 | 20 | 0 | 23 |
+| `0x00170000`–`0x0017FFFF` | 380 | 19 | 42 | 0 | 70 |
+| `0x00180000`–`0x0018FFFF` | 193 | 11 | 15 | 0 | 29 |
+| `0x00190000`–`0x0019FFFF` | 285 | 2 | 6 | 0 | 9 |
+| `0x001A0000`–`0x001AFFFF` | 304 | 1 | 6 | 0 | 9 |
+| `0x001B0000`–`0x001BFFFF` | 348 | 8 | 12 | 0 | 29 |
+| `0x001C0000`–`0x001CFFFF` | 89 | 1 | 2 | 0 | 2 |
+| `0x001D0000`–`0x001DFFFF` | 271 | 3 | 26 | 0 | 35 |
+| `0x001E0000`–`0x001EFFFF` | 105 | 3 | 3 | 0 | 4 |
+| `0x001F0000`–`0x001FFFFF` | 110 | 0 | 0 | 0 | 2 |
+| `0x00200000`–`0x0020FFFF` | 227 | 6 | 7 | 0 | 21 |
+| `0x00210000`–`0x0021FFFF` | 319 | 16 | 14 | 1 | 25 |
+| `0x00220000`–`0x0022FFFF` | 424 | 4 | 26 | 0 | 27 |
+| `0x00230000`–`0x0023FFFF` | 385 | 2 | 2 | 0 | 14 |
+| `0x00240000`–`0x0024FFFF` | 109 | 0 | 0 | 0 | 0 |
+| `0x00250000`–`0x0025FFFF` | 275 | 0 | 1 | 0 | 8 |
+| `0x00260000`–`0x0026FFFF` | 287 | 0 | 2 | 0 | 11 |
+| `0x00270000`–`0x0027FFFF` | 354 | 1 | 1 | 0 | 6 |
+| `0x00280000`–`0x0028FFFF` | 237 | 0 | 0 | 0 | 0 |
+| `0x00290000`–`0x0029FFFF` | 386 | 0 | 0 | 0 | 5 |
+| `0x002A0000`–`0x002AFFFF` | 361 | 3 | 6 | 0 | 10 |
+| `0x002B0000`–`0x002BFFFF` | 382 | 2 | 2 | 0 | 4 |
+| `0x002C0000`–`0x002CFFFF` | 445 | 5 | 3 | 0 | 14 |
+| `0x002D0000`–`0x002DFFFF` | 344 | 3 | 4 | 2 | 14 |
+| `0x002E0000`–`0x002EFFFF` | 407 | 14 | 11 | 2 | 18 |
+| `0x002F0000`–`0x002FFFFF` | 215 | 0 | 0 | 1 | 0 |
+| `0x00300000`–`0x0030FFFF` | 353 | 1 | 7 | 0 | 7 |
+| `0x00310000`–`0x0031FFFF` | 233 | 0 | 0 | 0 | 0 |
+| `0x00320000`–`0x0032FFFF` | 238 | 4 | 4 | 0 | 2 |
+| `0x00330000`–`0x0033FFFF` | 476 | 6 | 6 | 8 | 11 |
+| `0x00340000`–`0x0034FFFF` | 259 | 26 | 32 | 0 | 10 |
+| `0x00350000`–`0x0035FFFF` | 302 | 23 | 23 | 0 | 10 |
+| `0x00360000`–`0x0036FFFF` | 280 | 35 | 35 | 0 | 4 |
+| `0x00370000`–`0x0037FFFF` | 267 | 3 | 3 | 0 | 0 |
+| `0x00380000`–`0x0038FFFF` | 373 | 4 | 4 | 0 | 2 |
+| `0x00390000`–`0x0039FFFF` | 240 | 1 | 1 | 0 | 6 |
+| `0x003A0000`–`0x003AFFFF` | 345 | 1 | 1 | 0 | 10 |
+| `0x003B0000`–`0x003BFFFF` | 296 | 0 | 0 | 0 | 0 |
+
+For individual function names and hook descriptions, see [SLUS_209.10 Symbol Map & HLE Hook Registry](SYMBOLS_AND_HLE.md) and [Decompiled SLUS_209.10 Subsystems](../decomp/DECOMP_SUBSYSTEMS.md).
+
+
+
+---
+
 <!-- doc:retail/RETAIL_EVENTS repo:eod-recomp@ddb3be7d -->
 # Retail per-track event availability (EOD, SLUS_209.10 + COMMON.RES)
 
@@ -1251,6 +1399,676 @@ Status tags: `[V]` = verified against disassembly/runtime behavior; `[I]` = infe
 
 ---
 
+<!-- doc:retail/TRACK_MODELS_AND_WORLD repo:eod-recomp@ddb3be7d -->
+# Track Models, Scene Graph (`GRAF`), Collision (`SCOL`/`SOBL`) & World Cooking
+
+Complete technical specification of how retail `.TRK` tracks, scene graphs, visibility layers, collision meshes, racing lines, and custom maps are structured, cooked into `EODCOOK` v9 `.eodtrack` files, and queried at runtime.
+
+## 1. Retail Track Roster & Canonical Naming
+
+All 14 playable retail tracks plus Homebase and EmptyTrack (`src/agent_mcp.cpp`, `docs/retail/RETAIL_EVENTS.md`, `asset_remaster_manifest.csv`):
+
+| Archive Stem | In-Game Display Name | Notes |
+| :--- | :--- | :--- |
+| `AFTON.TRK` | **Woodly** | Daytime outdoor track |
+| `ANOKA.TRK` | **Anoka** | Night floodlit oval / Figure 8 / derby arena |
+| `BAXTER.TRK` | **Baxter** | Outdoor dirt/oval complex |
+| `BEMIDJI.TRK` | **Hampton** | Also aliased as `BEMIDJ_1` |
+| `DENNISON.TRK` | **Dennison** | Also aliased as `DENNIS_1` |
+| `DUNDAS.TRK` | **Dundas** | Figure 8 / jump / stunt complex |
+| `EAGAN.TRK` | **Eagan** | Large 80–128 car multi-layout facility |
+| `GILROY.TRK` | **Gilroy** | Night floodlit Figure 8 / Gauntlet |
+| `HASTINGS.TRK` | **Hastings** | Shortcut Race / varied terrain (`HASTIN_1`) |
+| `KENYON.TRK` | **Kenyon** | School Bus Race / dirt complex |
+| `MANKATO.TRK` | **Mankato** | Banked dirt oval & infield (`MANKAT_1`) |
+| `SPRING_1.TRK` | **Ashland** | Springfield/Ashland (`SPRINGFIELD`) |
+| `WELCH.TRK` | **Welch** | Indoor arena (warm indoor bounce lighting) |
+| `HOMEBASE.TRK` | **Home** | Career free-roam hub & garages (`HOMEBA_1`) |
+| `EMPTYT_1.TRK` | **EmptyTrack** | Blank track template (`EMPTYTRACK`) |
+
+Shared global track/race archives cooked into `cooked/shared.eodpak` (`src/cooker/cook.cpp`): `HOBBYSET.RES`, `RACE.RES`, `PART.RES`, `COMMON.RES`, `GENESIS.RES`.
+
+## 2. `.TRK` Container & `GRAF` Scene Graph
+
+Each `.TRK` is a `0TSR` v6 archive containing the render scene (`GRAF`), mesh models (`MODL`/`4SPS`), textures (`.tex`/`.tm0`), collision (`SCOL`, `SOBL`, `BPPT`), AI/racing routes (`ILIN` / `.ild`), and configuration tables (`VALT` / `.val`).
+
+### `GRAF` Node Hierarchy (`src/cooker/geometry.cpp`, `tools/world_graf.py`)
+
+| Node Tag | Constant | Meaning |
+| :--- | :--- | :--- |
+| `0x000` | `kNodeGroup` | Transform/grouping branch node |
+| `0x004` | `kNodeLeaf` | Renderable geometry leaf (references `MODL`/mesh parts + materials) |
+| `0x101` | `kNodeCondA` | Conditional event/layout visibility branch A |
+| `0x102` | `kNodeSphere` | Bounding sphere culling/LOD group |
+| `0x103` | `kNodeCondB` | Conditional event/layout visibility branch B |
+| `0xE3E3E3E3` | `kEmptySlot` | Unused directory/child slot sentinel |
+
+### Logical World Layers (`extract_layers.py`, `src/assets/cooked_format.h`)
+
+The cooker and World Editor classify every `GRAF` render object into explicit layers and precomputed `CompoundGroups` (such as ramp+cap pairs, fence/LOD twins, and building+shadow groups):
+1. **Static World Geometry** — Baked terrain, dirt/asphalt racing surfaces, walls, grandstands.
+2. **Optional Terrain** — Event-specific terrain geometry toggled via `ObjVisibilityMasks` (bit `i` = visible in `EventTemplate i`; all-ones = always visible) and `BPPT` optional-terrain BSP planes.
+3. **Display Objects** — Event barriers, start/finish arches, subtype 33 Facing Test signs (added in cooker schema v9), sponsor boards.
+4. **Billboards** — Camera-facing trees, crowds, and light cards (targeted for `GEOM_3D_REPLACEMENT` on `pbr-layer2a`).
+5. **Dyno Props** — Breakable/dynamic hay bales, barrels, cones, trailers, and wrecks.
+6. **Sky Dome** — Retail sky shell (`PASS_SKY`; replaced by Option 1 4K HDRI sky domes on `pbr-layer2a`).
+
+## 3. Collision (`SCOL`, `SOBL`, `BPPT`) & Route Splines (`ILIN`)
+
+Parsed natively in `src/cooker/formats.cpp` and `src/decomp_mmo_broadphase_scol.{h,cpp}`:
+
+| Format | Record Layout | Purpose |
+| :--- | :--- | :--- |
+| **`SCOL` (Ground Mesh)** | `kGroundTri = 32` bytes/tri, `kGroundPlane = 20` bytes/plane (`kEdgeScale = 1/32767`) | World-space drivable ground & wall triangles with precomputed XZ half-space edge tests (`tri_inside`) and height evaluation `y = -(ax + cz + d)/b`. Queried by `ScolQueryStaticGround` (`0x00227950`) and `WheelGroundQuery` (`0x00212500`). |
+| **`SOBL` (Solids / Barriers)** | `kSolidHeader = 0x14`, `kSolidRecord = 0x108` bytes/record | Rigid boundary barrier segments and gate solids (including event-conditional gate walls). |
+| **`BPPT` (BSP Planes)** | Partition planes (`Section::BpptPlanes`) | Optional-terrain BSP splits controlling which alternate track sections are solid for the active event. |
+| **`ILIN` (`.ild` Routes)** | `kRouteHeader = 48` bytes, `kRouteNode = 60` bytes/node | Primary racing line (`track.ild`), alternate side lines, and Battle mode AI navigation paths (`Section::RouteLines`, `Section::RouteNodes`). |
+
+## 4. Offline Cooker (`EODCOOK` v9) & Zero-Heap Spatial Queries
+
+- **Parallel Cook Pipeline (`src/cooker/cook.cpp`):** Runs one worker job per `.TRK` and `.CAR` archive (including texture batching and `surface_check.cpp` coplanar/wall validation), then streams finished files to a single atomic writer thread.
+- **Schema Evolution (`src/assets/cooked_format.h`):**
+  - **v7:** Coplanar surface layer disambiguation (eliminates Z-fighting on track decals/patches).
+  - **v8:** Feet of leaning walls (accurate base placement & collision alignment).
+  - **v9:** Subtype 33 Facing Test signs preserved cleanly in cooked metadata.
+  - **v9 → v10 (audited on `pbr-layer2a`):** Planned extension for pre-baked PBR material IDs, terrain splat masks, and floodlight emitter anchors (`docs/remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN.md` §3).
+- **Zero-Decode `mmap` Runtime (`src/core/track_world.{h,cpp}`, `src/core/spatial.{h,cpp}`):**
+  - Cooked `.eodtrack` sections (`ObjWorldMatrices`, `ObjPositions`, `ObjRotHpr`, `ObjScales`, `ObjWorldAabbs`, `ObjModelIds`, `ObjVisibilityMasks`, `CollisionTris`, `Barriers`, `SpatialGrid`, `GridItems`, `BvhNodes`, `BvhTriIndices`) are read directly in-place from a memory-mapped file.
+  - `eod::core::XzGrid` provides a CSR uniform XZ spatial grid (`16 m` cells, `kMaxCellsPerItem = 64` with an `always` overflow span) backed by zero-heap `FrameArena` scratch spans for object picking, overlap detection, and collision broadphase.
+
+## 5. Custom & Portable Maps (`CustomMapCollision` & Extraction Pipeline)
+
+- **Portable Map Physics (`src/custom_map_collision.{h,cpp}`, `src/custom_map_physics.cpp`):**
+  - `eod::physics::CustomMapCollision` builds a world-space BVH (`Triangle` + `Node` array) over arbitrary mod/editor track meshes in guest world meters (Y-up).
+  - Provides `ground(top, bottom, hit)` (merged into `WheelGroundQuery` `0x00212500`) and oriented-box `sweep_box(start, end, axes, half, hit)` (merged into `ChassisSweptBoxCollide` `0x001DE7B0`) so custom World Editor tracks and NASCAR tracks drive with full native suspension and wall collisions.
+- **Extraction & Blender/FBX Round-Trip:**
+  - `extract_all.py` exports a complete `.TRK` into `visual/` (`.obj`/`.mtl` + PNG textures + `placements.json`), `collision/`, and `roads/`.
+  - `extract_layers.py` exports selective layer subsets as OBJ or dependency-free binary FBX 7.4 (`fbx_writer.py`, validated by `fbx_inspect.py`), and `blender_build_fbx.py` / `tools/eod_blender_addon/` support multi-collection Blender 4.2+ editing.
+
+
+---
+
+<!-- doc:retail/VALT_AND_MOD_FORMATS repo:eod-recomp@ddb3be7d -->
+# VALT Tuning Schema, Mod Packages (`.eodmod`), Saves & Low-Level Formats
+
+Deep format specifications extracted directly from `tools/formats/valt_schema_rules.py`, `runtime/mods/mod_types.h`, `runtime/mods/mod_package.h`, `runtime/core/eodsave.h`, and `tools/{rst0,trk,modl,vif_mesh,tex,audio,valt,world_graf,world_collision}.py`.
+
+## 1. `.eodmod` Package & Manifest Format (Schema v2)
+
+Defined in `runtime/mods/mod_types.h` and `runtime/mods/mod_package.h`:
+
+- **Container:** Deterministic USTAR tar archive (`mtime = 0` on all members so identical inputs produce byte-identical packages).
+- **Member Order:** Member 0 = `mod.json` (UTF-8 manifest, `schema = 2`), optional `preview.png`, followed by sorted `content/<relative_path>` payload entries.
+- **Identity & Integrity:** `id` = 32 lowercase hex chars (permanent across versions); package fingerprint = streamed SHA-256 of the entire `.eodmod` file; every `files[]` entry stores relative forward-slash path, byte size, and 64-char SHA-256.
+- **Safety Limits:** Maximum `100,000` files (`kMaxFiles`) and `8 GiB` (`kMaxTotalBytes`) per package; rejects `..` traversal, absolute/drive paths, symlinks, and unlisted members (atomic extract with rollback on failure).
+- **Mod Kinds:** `track`, `car`, `skin`, `mode`, `gameplay`, `texture`, `music`, `audio`, `interface`. Cosmetic kinds (`skin`, `texture`, `music`, `audio`, `interface`) remain mountable even when "Allow gameplay mods" is disabled.
+- **Retail Asset References:** `retail_refs[]` lists SHA-256 digests of retail disc files a mod depends on—retail assets are never bundled inside `.eodmod` packages.
+
+## 2. PS2 Memory Card Save Format (`.eodsave` / `HSCM` v3)
+
+Defined in `runtime/core/eodsave.h` (`BASLUS-20910DRIVEN/BASLUS-20910DRIVEN`):
+
+```text
+eodsave.h - the game's memory card save file (BASLUS-20910DRIVEN/BASLUS-20910DRIVEN):
+reading, editing a few known values and writing it back with a valid checksum.
+
+Layout: a 0x90-byte header ("HSCM", version 3, header size, payload size,
+checksum, section count, then tag/version/size per section) followed by the
+sections in order. Sections: OPTs (the game's named settings), Idnt
+(player names), Chmp, Rep0 (reputation), Feat, MVid, Crer (career: money at
++0x84, a copy of the upgrades data from +0x80 and of the standings from
++0xCE8), CCar and Pant (paint jobs).
+```
+
+## 3. Low-Level Format Tool Specifications (`tools/*.py`)
+
+### `tools/rst0.py`
+
+```text
+0TSR archive container unpacker and repacker for Test Drive: Eve of Destruction (PS2 / Xbox).
+
+Handles .car, .res, and .trk files.
+Computes bit-exact CRCs using the game's polynomial and table at f_00135FC8.
+```
+
+### `tools/trk.py`
+
+```text
+Track archive, geometry, collision, and AI tool for Test Drive: Eve of Destruction.
+
+Supported inspection and serialization tools:
+1. Track container archives (.trk <-> directory with rst0).
+2. AI racing lines and splines (.ild <-> JSON / Wavefront OBJ line tracks).
+3. Unverified fixed-stride SOL record inspection (.sol -> JSON / OBJ values).
+4. Track retexturing and asset manipulation.
+```
+
+### `tools/modl.py`
+
+```text
+MODL (3D Model v9) parser and manipulator for Test Drive: Eve of Destruction.
+
+Inspects, decompiles, and updates PS2 SPS4/VIF mesh models (.mod).
+Supports retexturing and metadata/bounding-box inspection. OBJ export contains
+only the model bounds; VIF mesh decoding and geometry compilation are not implemented.
+```
+
+### `tools/vif_mesh.py`
+
+```text
+MODL v9 (Monster Games PS2 engine: TDEOD 2004 / NASCAR Dirt to Daytona 2002)
+VIF geometry decoder + OBJ/MTL exporter + tiny software renderer.
+
+Pure Python 3 (no numpy). Run with `python3 -I` on untrusted disc data.
+
+File layout (both games)
+------------------------
+0x00 u32 sub_version          0x04 u32 header size (0x58)
+0x08 u32 1                    0x0C u32 file offset of the part-table slot that holds the TJRM chunk
+0x10 u32 runtime record count (50)   0x14 u32 offset of runtime record table (0xE8)
+0x18 f32 radius, f32 centre[3], f32 bbox min[3]?? (stored as minx,maxx,miny,maxy,minz,maxz)
+0x40 u32 file size            0x44.. 0xE3 padding
+0x58 u32 part offsets[(hdr[0x14]-0x58)/4] (36 slots, 0xE3E3E3E3 = empty)
+hdr[0x14] u32 offsets[50] -> 0x80-byte runtime records (zero in files)
+
+4SPS part ("SPS4"):
++0x00 '4SPS'  +0x04 u32 size  +0x08 char texture[16]  +0x18 u32 group
+      (low 16 bits = damage/visibility group 0..31, bit 16 = body panel that uses the
+       paintable base texture, bit 18 seen on NASCAR SPlate)
++0x1C..+0x37 unknown (counts / a float), +0x38 VIF stream to part end.
+
+VIF stream, per batch (one VU1 call), retail TDEOD MSCAL 0x5C, NASCAR MSCAL 0x2D:
+  [UNPACK V1-32 @0]    vertex count | 0x8000 (written before the batch's MSCAL)
+  STCYCL cl=3 wl=1, STMOD offset, STMASK 0x40404040, STROW (256,256,1024,1)
+  UNPACK V3-16 usn @2  -> position:  f32(rowbits + u16) per axis  (stride 3 qwords)
+  STROW (65536,65536,65536,0x7F80)
+  UNPACK V4-8  usn @1  -> normal xyz (u8, 128 = 0) + w bit7 = ADC (no-kick, strip restart)
+       (NASCAR: V4-5 @1, 5-bit per channel, bit15 = ADC)
+  STMASK 0x50505050, STROW (2^k,16,1,0x8000)
+  UNPACK V2-16 usn @3  -> texcoord st: f32(rowbits + u16)
+  STROW (0,0,32768,32768), STCYCL 1/1
+  UNPACK V4-8 usn @150 -> per-vertex skin: bone_a, bone_b, weight_a, weight_b (wa+wb ~ 254)
+  STMOD normal
+  UNPACK V4-32 @198    -> qword198 = (st offset s, t offset, flags, 1)
+                          qword199 = (position offset x, y, z, 0)
+  MSCAL / MSCNT
+The VU1 program (config/vu/vu1_fd0ce30ab0ec263c.bin @0x388) does
+  pos = mem[2+3i].xyz + mem[199].xyz ; st = mem[3+3i].xy + mem[198].xy
+then the model matrix. So local position = row_float + offset (metres, +Y up, +Z forward).
+Primitive: triangle strip; a vertex with ADC set does not emit a triangle.
+```
+
+### `tools/tex.py`
+
+```text
+PS2 TEX texture decompiler and compiler for Test Drive: Eve of Destruction.
+
+Supports 8-bit indexed textures in native upload order (.tex, .tm0).
+Dimensions: powers of two 16-1024, with height at most twice width.
+Decompiles to PNG image and metadata JSON.
+Compiles PNG or raw image to PS2 .tex/.tm0.
+```
+
+### `tools/audio.py`
+
+```text
+Audio and speech tool for Test Drive: Eve of Destruction.
+
+Full decompiler and compiler for:
+1. PS2 SPU2 ADPCM codec (Sony 16-byte blocks with hardware filter prediction).
+2. SFX0 sound effects (.sfx <-> .wav).
+3. SPEECH.BNK sound banks (extraction to .wav + manifest.json, compilation back to .bnk).
+4. MPEG-2 / PSS stream music extraction (.pss -> .wav).
+```
+
+### `tools/valt.py`
+
+```text
+VALT key/value table compiler and decompiler for Test Drive: Eve of Destruction.
+
+Handles .val, .va0, .mvl, and .pln files.
+Converts between binary VALT format and human-readable text / JSON.
+```
+
+### `tools/world_graf.py`
+
+```text
+Native GRAF (track.grf, directory version 18) world scene parser.
+
+Every structure here follows the retail loader, not a guessed schema. See
+docs/WORLD_FORMAT.md for the evidence ledger. Summary:
+
+* f_00214678 loads member type GRAF, panics unless directory version == 18,
+  relocates header word 0 (display-list root) and calls
+  f_00214258 (fixup_display_list) / f_00214468 (init_display_list). Header
+  words 1 and 2 are two self-relative "mlist" draw lists relocated by
+  f_00358F50; f_00214B68 draws word 1, or word 2 when global 0x3D1B0C != 0.
+* Display nodes (all offsets file-relative, 0 = null):
+    +0 u32 type, +4 u32 next sibling
+    type 0     LOD/group: +8 vec3 centre, +0x14 u32 count,
+               then count x {+0x18 f32 maxDistanceSquared, +0x1C u32 child}
+    type 0x101 condition: +8 child, +0xC s32 value (-500 sentinel)
+    type 0x102 cull sphere: +8 child, +0xC vec3 centre, +0x18 f32 radius
+    type 0x103 condition: +8 child, +0x1C s32 value
+    type 4     leaf: +8 u32 model record
+* Model record: +0 u32 kind (0 = simple model, 1 = display object),
+  +4 runtime instance handle (stale in file), +8 u32 embedded model offset
+  relative to the record, +0x10 subtype (kind 1, table 0x406B40),
+  +0x14 per-subtype index. Dyno (subtype 3) extends the record with a
+  spawn block at +0x2C (mode bit, dyno kind, 'dyno' tag, 4x3 matrix at
+  +0x38, three floats at +0x68).
+* Embedded model (mrModel, fixed up by f_0034B530 "simple_model"):
+  +0 nParts, +4 partTable, +8 nExtras, +0xC extraTable, +0x10 nInstances,
+  +0x14 instanceTable (all offsets relative to the model), +0x18 radius,
+  +0x1C centre, +0x28 bbox (minX,maxX,minY,maxY,minZ,maxZ). Parts are the
+  same 4SPS VIF parts decoded by tools/vif_mesh.py.
+
+Pure Python, read-only. Run with `python3 -I` on disc data.
+```
+
+### `tools/world_collision.py`
+
+```text
+Track collision and boundary inspector/editor (track.sol SOBL, track.bsc SCOL).
+
+Every layout here follows the retail SLUS_209.10 loaders and consumers; the
+evidence ledger is docs/COLLISION_AND_BOUNDARIES.md. Summary:
+
+* track.sol, member type SOBL, directory version 3. Loader f_001A00B8
+  (called from world setup f_00176768 at 0x00176BC4; result stored in
+  0x004473FC). Header: u32 record count, u32 index-list length, three runtime
+  pointer words (zero in the file). Then count x 0x108-byte records, the u16
+  index list, then 8-byte quadtree nodes {u16 first, u16 end, u16 child, u16 0}.
+  Record: +0x00 3x3 float rows (local X/Y/Z axes in world space), +0x24 vec3
+  centre, +0x30 s32 link (kept), +0x34 u32 surface_type, +0x38 u32 shape tag
+  ('BOX ', 'TUBE', 'POLY', 'SPHR', 'RING'), +0x40 shape object built in place by
+  f_001A18E8. BOX (ctor f_001A06D0, field names from serializer f_0019E820):
+  shape+0x20 rx, +0x24 ry, +0x28 rz (half extents, metres), +0x2C sphere_radius
+  (= |r| + 0.2 in every retail record), +0x30 box_flags. TUBE (ctor f_0019E368):
+  shape+0x20 radius, +0x24 half_length along local Z, with two cached end
+  spheres; read-only here.
+  Broadphase f_00177CA0 converts each moving body's X/Z to decimetres and walks
+  the quadtree from root bounds +-40,000,000 (child = 2*(Z>midZ) + (X>midX)),
+  testing every static shape listed on the visited nodes. A second set built at
+  run time from event props (SolBuilder::StaticObjectList, f_001C0878 ->
+  f_00179AF8 -> 0x00447400) is tested the same way; it is not in this file.
+* track.bsc, member type SCOL, directory version 4 (f_00226768 panics "bad
+  scol version"; pointer 0x003D2098). Header u32 count, u32 table1 offset (12),
+  u32 table2 offset. Table 1, 32 bytes per triangle: three edges
+  {i16 nx, i16 nz, f32 d} (inside when nx*x+nz*z+d >= 0, n scaled 1/32767),
+  three i16 neighbours (-1 = open edge), u16 optional-terrain bits
+  (f_00227830; tested against the event mask 0x003D1C70 by f_00217240).
+  Table 2, 20 bytes: plane a,b,c,d (height y = -(a*x + c*z + d)/b, f_00227AE0),
+  i16 terrain surface id (+0x10, returned by f_00227878/f_00227950), two u8
+  per-triangle bytes (+0x12/+0x13, f_002277E8; meaning unverified).
+
+Units are metres, Y up, native world coordinates (no axis flips).
+Pure Python, no third-party modules. Run with `python3 -I` on disc data.
+```
+
+## 4. Complete `VALT` Key & Section Rules (353 traced rules)
+
+Key lookup contract (`0x00135C80` in `SLUS_209.10`): comparisons are case-insensitive, the first matching pair in a section wins, and missing keys inherit from the parent section. `#` matches any integer index; `*` matches any string.
+
+| Family | Section | Key | Label | Group | Unit | In-Game Effect |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `physics` | `*` | `//` | Comment | Notes | `` | Free text left by the original authors. The game ignores it. |
+| `physics` | `Chassis` | `mass` | Car weight | Body | `lb` | Weight of the whole car. Also shown as "Weight" in the part shop. Heavier cars accelerate, brake and turn more slowly. |
+| `physics` | `Chassis` | `mx` | Roll inertia (x) | Body | `lb in2` | Resistance of the body to rotating about its x axis. Larger values make the car slower to pitch. |
+| `physics` | `Chassis` | `my` | Spin inertia (y) | Body | `lb in2` | Resistance of the body to rotating about its vertical axis. Larger values make the car slower to yaw. |
+| `physics` | `Chassis` | `mz` | Pitch inertia (z) | Body | `lb in2` | Resistance of the body to rotating about its z axis. Read together with mx and my. |
+| `physics` | `Chassis` | `cm_height` | Centre of mass height | Body | `in` | Height of the centre of gravity above the ground. |
+| `physics` | `Chassis` | `wheelbase` | Wheelbase | Body | `in` | Distance between front and rear axles. |
+| `physics` | `Chassis` | `ftrack` | Front track width | Body | `in` | Distance between the front wheels. |
+| `physics` | `Chassis` | `rtrack` | Rear track width | Body | `in` | Distance between the rear wheels. |
+| `physics` | `Chassis` | `model_offset` | 3D model offset | Body | `in` | Shifts the car's 3D model relative to its physics origin (x, y, z). |
+| `physics` | `Chassis` | `grip` | Tyre grip multiplier | Handling | `x` | Scales the grip of every tyre on the car. Above 1 sticks better. |
+| `physics` | `Chassis` | `slip` | Tyre slip setting | Handling | `` | Optional per-car tyre slip setting; the car setup reads it with a default when absent. Exact formula not decoded. |
+| `physics` | `Chassis` | `load_factor` | Tyre load setting | Handling | `` | Optional per-car tyre load setting; the car setup reads it with a default when absent. Exact formula not decoded. |
+| `physics` | `Chassis` | `brake_factor` | Brake strength factor | Handling | `x` | Optional multiplier on braking, read with a default when absent. |
+| `physics` | `Chassis` | `spring_factor` | Suspension stiffness factor | Handling | `x` | Scales spring stiffness. Higher is stiffer. |
+| `physics` | `Chassis` | `air_drag` | Air drag (override) | Aerodynamics | `` | Optional override of the car's air drag. Only one retail car sets it. |
+| `physics` | `Chassis` | `drag` | Air drag coefficient | Aerodynamics | `` | Drag from air resistance; higher lowers top speed. |
+| `physics` | `Chassis` | `damage_tweak` | Collision damage multiplier | Damage | `x` | Scales how much damage this car takes in a crash. |
+| `physics` | `Chassis` | `damage_scale` | Damage scale | Damage | `x` | Not read by the game; crash damage uses damage_tweak and the bone weakness values. |
+| `physics` | `Chassis` | `(cp_height\|cp_long)` | Aero centre of pressure | Aerodynamics | `in` | Left over from the physics engine this game is built on. Nothing reads it. |
+| `physics` | `Chassis` | `(front_lift\|rear_lift)` | Aerodynamic lift | Aerodynamics | `` | Left over from the source physics engine. Nothing reads it. |
+| `physics` | `Chassis` | `(fspoiler_drag\|fspoiler_lift\|rspoiler_drag\|rspoiler_lift\|rspoiler_angle)` | Spoiler aerodynamics | Aerodynamics | `` | Spoiler drag, lift or angle values from the source engine. Nothing reads them. |
+| `physics` | `Chassis` | `(frontal_area\|lat_drag\|vert_drag)` | Aerodynamic area and drag | Aerodynamics | `` | Frontal area or sideways/vertical drag from the source engine. Nothing reads it. |
+| `physics` | `Chassis` | `fuel_capacity` | Fuel tank size | Body | `gal` | Tank size in the source engine. The game does not read it, so fuel capacity cannot be changed here. |
+| `physics` | `Chassis` | `(min_extents\|max_extents)` | Body bounding box | Body | `in` | Box corners from the source engine. Nothing reads them; collision uses the car model. |
+| `physics` | `Chassis` | `wheel_lock` | Steering lock | Handling | `deg` | Steering range limit from the source engine's setup sheets. Nothing reads it. |
+| `physics` | `Chassis` | `height` | Body height | Body | `in` | Overall height. No reader was traced. |
+| `physics` | `Chassis` | `width` | Body width | Body | `in` | Overall width. No reader was traced for this section. |
+| `physics` | `Chassis` | `head_pos` | Driver eye position | Cockpit camera | `in` | Where the driver's-eye camera sits (x, y, z) relative to the car. |
+| `physics` | `Chassis` | `head_pitch` | Driver eye tilt | Cockpit camera | `deg` | Downward or upward tilt of the driver's-eye camera. |
+| `physics` | `Chassis` | `lookback_head_pos` | Look-back eye position | Cockpit camera | `in` | Camera position while the player looks backwards. |
+| `physics` | `Chassis` | `chase_camera_dist` | Chase camera distance | Chase camera | `` | Distance of the behind-the-car camera. Only some cars set it; others use a default. |
+| `physics` | `Chassis` | `chase_camera_height` | Chase camera height | Chase camera | `` | Height of the behind-the-car camera. Only some cars set it. |
+| `physics` | `Chassis` | `shifter_offset` | Shifter lever position | Cockpit model | `` | Where the gear lever model sits in the cockpit. |
+| `physics` | `Chassis` | `shifter_throw` | Shifter lever travel | Cockpit model | `` | How far the gear lever model moves between gears. |
+| `physics` | `Chassis` | `(speedometer\|tachometer\|fuel_gauge\|oil_pressure_gauge\|oil_temp_gauge\|water_temp_gauge\|volt_gauge)` | Gauge needle pivot | Cockpit gauges | `px` | Pixel position where the needle of this dial is pinned on the cockpit art (x, y). |
+| `physics` | `Chassis` | `speedometer#` | Speedometer calibration point | Cockpit gauges | `mph, px` | Needle tip pixel (x, y) at the given speed. The needle is interpolated between points. |
+| `physics` | `Chassis` | `tachometer#` | Tachometer calibration point | Cockpit gauges | `rpm, px` | Needle tip pixel (x, y) at the given engine speed. |
+| `physics` | `Chassis` | `fuel_gauge#` | Fuel gauge calibration point | Cockpit gauges | `gal, px` | Needle tip pixel (x, y) at the given fuel level. |
+| `physics` | `Chassis` | `oil_pressure_gauge#` | Oil pressure gauge calibration point | Cockpit gauges | `psi, px` | Needle tip pixel (x, y) at the given oil pressure. |
+| `physics` | `Chassis` | `oil_temp_gauge#` | Oil temperature gauge calibration point | Cockpit gauges | `F, px` | Needle tip pixel (x, y) at the given oil temperature. |
+| `physics` | `Chassis` | `water_temp_gauge#` | Water temperature gauge calibration point | Cockpit gauges | `F, px` | Needle tip pixel (x, y) at the given coolant temperature. |
+| `physics` | `Chassis` | `volt_gauge#` | Voltage gauge calibration point | Cockpit gauges | `V, px` | Needle tip pixel (x, y) at the given voltage. |
+| `physics` | `Chassis` | `speedo_slider` | Speedometer needle shift | Cockpit gauges | `` | Link to the table that shifts the needle position with speed. |
+| `physics` | `speedo_slider` | `val#` | Needle shift at a speed | Cockpit gauges | `mph, px` | Speed followed by the x and y pixel shift applied to the speedometer needle at that speed. |
+| `physics` | `Engine.*` | `power_max` | Peak power | Engine | `hp` | Maximum engine power. Shown as "Power" in the part shop. |
+| `physics` | `Engine.*` | `power_rpm` | Peak power engine speed | Engine | `rpm` | Engine speed at which peak power is reached. |
+| `physics` | `Engine.*` | `torque_max` | Peak torque | Engine | `lb-ft` | Maximum engine torque. |
+| `physics` | `Engine.*` | `torque_rpm` | Peak torque engine speed | Engine | `rpm` | Engine speed at which peak torque is reached. Shown as "Peak Torque" in the part shop. |
+| `physics` | `Engine.*` | `redline` | Redline | Engine | `rpm` | Highest engine speed before the rev limiter. |
+| `physics` | `Engine.*` | `idle_speed` | Idle speed | Engine | `rpm` | Engine speed with the throttle released in neutral. |
+| `physics` | `Engine.*` | `drag` | Engine drag | Engine | `` | Engine braking when off the throttle. |
+| `physics` | `Engine.*` | `engine_sound` | Engine sound table | Sound | `file` | Name of the engine sound table (a .val in the RACE archive). |
+| `physics` | `Engine.*` | `sound` | Engine sound set | Sound | `` | Name of the engine sound set. |
+| `physics` | `Engine.*` | `idle_sound` | Idle sound | Sound | `file` | Idle sample name from the source engine. Nothing reads it. |
+| `physics` | `Engine.*` | `(cold_idle_speed\|displacement\|engine_temp\|fuel_consumption\|inertia\|oil_pressure)` | Engine data (source engine) | Engine | `` | Value from the source physics engine. Nothing in the game reads it. |
+| `physics` | `Engine.*` | `mass` | Engine mass | Engine | `lb` | No reader was traced for the engine's own mass. |
+| `physics` | `Transmission` | `g#` | Gear ratio | Gearbox | `x` | Gear ratio for this gear (the key name gives the gear number). Higher ratios accelerate harder and run out of speed sooner. |
+| `physics` | `Transmission` | `num_gears` | Number of gears | Gearbox | `` | How many forward gears the car has. |
+| `physics` | `Transmission` | `rear_end_ratio` | Final drive ratio | Gearbox | `x` | Ratio of the axle gears; multiplies every gear. Defaults to 5.0 when absent. |
+| `physics` | `Transmission` | `torque_balance` | Drive torque to rear axle | Gearbox | `0 to 1` | Share of engine torque sent to the rear wheels: 0 front-drive, 1 rear-drive. Same convention as diff.val (FWD 0, AWD 0.6, standard 1). |
+| `physics` | `Transmission` | `(clutch_rpm\|clutch_torque\|cstiff\|fstiff\|rstiff\|inertia\|ratio_factor\|ratio\|drag)` | Drivetrain data (source engine) | Gearbox | `` | Value from the source physics engine. Nothing in the game reads it. |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `magic_b` | Tyre curve stiffness (B) | Tyre model | `` | Stiffness factor of the tyre force curve ("magic formula"). |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `magic_c` | Tyre curve shape (C) | Tyre model | `` | Shape factor of the tyre force curve ("magic formula"). |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `magic_d` | Tyre curve peak (D) | Tyre model | `` | Peak factor of the tyre force curve ("magic formula"). |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `magic_e` | Tyre curve curvature (E) | Tyre model | `` | Curvature factor of the tyre force curve ("magic formula"). |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `frict_load#` | Friction curve load point | Tyre model | `lb` | Tyre load at which the matching friction value applies. Two points define how grip changes with load. |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `frict_k#` | Friction at load point | Tyre model | `` | Grip coefficient at the matching load point. |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `stiff_load#` | Cornering stiffness load point | Tyre model | `lb` | Tyre load at which the matching cornering stiffness applies. |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `stiff_c#` | Cornering stiffness at load point | Tyre model | `` | Cornering stiffness of the tyre at the matching load point. |
+| `physics` | `(Front\|Rear)` | `camber_stiff` | Camber stiffness | Tyre model | `` | Sideways force gained per degree of camber. |
+| `physics` | `(Front\|Rear)` | `camber_peak` | Camber peak angle | Tyre model | `deg` | Camber angle at which the camber effect peaks. |
+| `physics` | `(Front\|Rear)` | `camber_grip` | Camber grip gain | Tyre model | `` | Grip change caused by camber. |
+| `physics` | `(Front\|Rear)` | `long_stiff` | Braking and traction stiffness | Tyre model | `` | Stiffness of the tyre in the driving direction. |
+| `physics` | `(Front\|Rear)` | `long_frict` | Braking and traction friction | Tyre model | `` | Friction of the tyre in the driving direction. |
+| `physics` | `(Front\|Rear)` | `ref_width` | Reference tyre width | Tyre model | `mm` | Tyre width the grip values were tuned for. |
+| `physics` | `(Front\|Rear)` | `tire_diameter` | Tyre diameter | Wheels | `in` | Outer diameter of the tyre. |
+| `physics` | `(Front\|Rear)` | `wheel_class` | Wheel model class | Wheels | `class` | Which wheel model set the car uses: com, mid, mus, bus or busrear (the .val of that name in the RACE archive). |
+| `physics` | `(Front\|Rear)` | `ride` | Ride height range | Suspension | `in` | Lower and upper ride height values. Read by the car preview. |
+| `physics` | `(Front\|Rear)` | `model` | Tyre type | Wheels | `` | Tyre model name. Reader not traced. |
+| `physics` | `(Front\|Rear)` | `(width\|diameter\|friction\|mass\|moment\|resistance)` | Tyre or wheel property | Wheels | `` | Wheel property. No reader was traced for this section. |
+| `physics` | `(Front\|Rear\|FrontDirt\|RearDirt)` | `(anti_pitch\|aspect\|brake_force\|bump\|bump_camber\|bump_toe\|camber\|caster\|compliance_camber\|compliance_steer\|damage_impulse\|rate\|rebound\|removal_impulse\|rubber_height\|rubber_rate\|solid_axle\|sway\|toe\|torque_steer\|rc_height\|trackbar_split)` | Suspension and setup value (source engine) | Suspension | `` | Value from the source engine's setup system. Nothing in the game reads it (see docs/SETU_CAR_SETUP.md). |
+| `shadow` | `ellipse` | `brightness` | Light level (centre and edge) | Shading | `` | Link to the table with the centre and edge light levels. Old files that put a single number here are rejected ("unsupported old-school ellipse format"). |
+| `shadow` | `brightness` | `center` | Light level at the centre | Shading | `0 to 1+` | How bright the road is at the middle of the shadow. 1 leaves the road unshadowed; lower is darker. |
+| `shadow` | `brightness` | `perimeter` | Light level at the edge | Shading | `0 to 1+` | How bright the road is at the rim of the shadow. Set close to 1 for a soft edge. |
+| `shadow` | `(ellipse\|arc\|parallelogram)` | `origin` | Position | Placement | `m` | Centre of the shadow on the track (x, z) in metres in the track's own coordinates. |
+| `shadow` | `(ellipse\|arc\|parallelogram)` | `bx` | Direction | Placement | `` | Direction of the shadow's long axis as a unit vector (x, z). 1.00, 0.00 points along x. |
+| `shadow` | `ellipse` | `a` | Half-length | Size | `m` | Radius of the ellipse along its direction. |
+| `shadow` | `ellipse` | `b` | Half-width | Size | `m` | Radius of the ellipse across its direction. |
+| `shadow` | `(inner\|outer)` | `a` | Half-length | Size | `m` | Radius along the arc's direction. |
+| `shadow` | `(inner\|outer)` | `b` | Half-width | Size | `m` | Radius across the arc's direction. |
+| `shadow` | `arc` | `(inner\|outer)` | Arc ellipse | Size | `` | Link to the nested table with the ellipse radii. An arc needs both ("arcs require two ellipses"). |
+| `shadow` | `arc` | `line0` | First cut line | Shape | `` | Direction (x, z) of the line that ends one side of the arc. |
+| `shadow` | `arc` | `line1` | Second cut line | Shape | `` | Direction (x, z) of the line that ends the other side of the arc. |
+| `shadow` | `(arc\|parallelogram)` | `brightness` | Light level | Shading | `0 to 1+` | How bright the road is inside the shadow. 1 leaves the road unshadowed; lower is darker. Arcs report "invalid arc brightness" for bad values. |
+| `shadow` | `parallelogram` | `length` | Side lengths | Size | `m` | Lengths of the two sides (along, across) in metres. |
+| `shadow` | `parallelogram` | `tilt` | Slant | Shape | `` | How far the shape is sheared from a rectangle. 0 is a rectangle. |
+| `shadow` | `global` | `brightness` | Baseline light level | Shading | `` | Brightness read once before the areas load and kept as the table-wide setting. The per-track option trkshad_force_brightness overrides all areas. |
+| `lod` | `*` | `model` | 3D model for this level | Models | `` | Name of the model set used for this detail level (resolved as <car>.car/<name><n>.mod). |
+| `lod` | `low` | `base_tex` | Body texture | Textures | `file` | Texture used on the low-detail body. |
+| `lod` | `low` | `base_texa` | Alternate body texture | Textures | `file` | Second texture for cars with two paint layouts (bus). |
+| `lod` | `(low\|shadow)` | `lod#` | Switch distance for detail level | Detail levels | `m, on/off` | Distance at which this detail level applies, followed by y or n. The line is parsed as a number and a word ("Lod table: bad value"). |
+| `lod` | `detail#` | `use` | Model set used | Detail levels | `` | Which model set this detail setting uses. |
+| `lod` | `detail#` | `min` | Lowest detail level | Detail levels | `` | Lowest detail level allowed at this setting. |
+| `lod` | `detail#` | `scale` | Distance scale | Detail levels | `x` | Scales the distances at which detail levels switch. |
+| `lod` | `detail#` | `mirror` | Mirror detail level | Detail levels | `` | Detail level used when the car is seen in a mirror. |
+| `lod` | `detail#` | `shadow` | Shadow detail level | Detail levels | `` | Detail level used for the car's shadow. |
+| `event_props` | `object` | `dyno` | Prop type | Prop | `` | Name of the prop to place. Matches a section of obstacle.val, which defines its model, weight and surface. |
+| `event_props` | `object` | `unfloat_frame64` | Position and rotation | Prop | `` | The prop's position and orientation packed into 64 characters (12 numbers). Decoded here to metres. |
+| `event_props` | `ewob_cam` | `frame64` | Camera position and rotation | Camera | `` | The camera's position and orientation packed into 64 characters. Decoded here to metres. |
+| `event_props` | `object` | `sound` | Ambient sound | Prop | `file` | Sound that plays from this prop (name of a .sf_ file). |
+| `event_props` | `object` | `volume` | Ambient sound volume | Prop | `0 to 1` | Volume of the prop's sound. |
+| `event_props` | `object` | `live_radius` | Active radius | Prop | `m` | Distance within which the prop is active. Name only. |
+| `event_props` | `objects` | `autogen` | Auto-generated props | Prop | `` | Marks props the editor generated. Meaning of 0, 1 and 2 not decoded. |
+| `event_props` | `(bound.*\|centerline\|start_finish\|safe_bound\|home_endzone\|away_endzone\|play_area\|ringout\|malt_bound\|home_bound\|next_eve_bound\|junkyard_bound\|paintshop_bound\|placer_help)` | `(bound#\|point#)` | Outline point | Outline | `m` | One corner (x, z) of the outline, in metres on the map. Points are joined in order. |
+| `event_props` | `.*` | `winding_ok` | Corner order checked | Outline | `yes/no` | Marks that the outline's corners were verified to run in the right direction. |
+| `event_props` | `(checkpoints\|points)` | `point#` | Checkpoint | Checkpoints | `m` | One checkpoint position (x, z) in metres. Checkpoints are passed in order. |
+| `event_props` | `home_positions` | `home_pos#` | Start position | Start | `m` | Starting position (x, z) in metres. |
+| `event_props` | `home_positions` | `home_orient#` | Start direction | Start | `` | Direction the car faces at this start. |
+| `bones` | `bone_#` | `travel_min` | Lowest bend limit | Deformation | `in` | Smallest offset (x, y, z) this bone may move when the body is crushed. |
+| `bones` | `bone_#` | `travel_max` | Highest bend limit | Deformation | `in` | Largest offset (x, y, z) this bone may move when the body is crushed. |
+| `bones` | `bone_#` | `link_center` | Link centre | Deformation | `in` | Point (x, y, z) around which this bone's links act. |
+| `bones` | `bone_#` | `weakness` | Weakness | Deformation | `x` | How easily this bone gives way. Larger bends sooner. |
+| `bones` | `bone_#` | `dmg_dist` | Damage distance | Deformation | `` | Distance used when spreading crash damage from this bone. |
+| `bones` | `bone_#` | `is_welded` | Welded | Deformation | `yes/no` | A welded bone does not come loose. |
+| `bones` | `link` | `(i\|j)` | Linked bone | Links | `` | Number of one of the two bones this link joins. |
+| `bones` | `link` | `(linear\|planar\|pop)` | Link stiffness setting | Links | `` | Setting of the link between two bones (linear, planar, pop). Exact formula not decoded. |
+| `bones` | `wheel_(lf\|rf)` | `bone_id` | Wheel bone | Wheels | `` | Bone number that carries this wheel. |
+| `bones` | `wheel_(lf\|rf)` | `(x\|y\|z)_scale` | Wheel scale | Wheels | `x` | Scale applied to the wheel along this axis. |
+| `bones` | `bounds` | `(min\|max)_#` | Body bound corner | Bounds | `in` | Box corner (x, y, z) of the body region. |
+| `car_lights` | `info` | `texture` | Light texture | Lights | `file` | Texture drawn for each light. |
+| `car_lights` | `info` | `type` | Light type | Lights | `` | Blink style (e.g. flashing). |
+| `car_lights` | `seq` | `name` | Pattern name | Blink pattern | `` | Name that lights refer to. |
+| `car_lights` | `seq` | `t#` | Blink time | Blink pattern | `s` | Time in seconds of one step of the pattern. |
+| `car_lights` | `.*light` | `loc` | Position | Light | `m` | Where the light sits on the car (x, y, z). |
+| `car_lights` | `.*light` | `normal` | Facing | Light | `` | Direction the light faces. |
+| `car_lights` | `.*light` | `radius` | Size | Light | `m` | Size of the light's glow. |
+| `car_lights` | `.*light` | `color` | Colour | Light | `rgb 0 to 1` | Red, green and blue of the light. |
+| `car_lights` | `light` | `seq` | Blink pattern | Light | `` | Name of the pattern this light follows. |
+| `camera` | `namedcam\|raceday\|house` | `(location_x\|location_y\|location_z)` | Camera position | Placement | `m` | One coordinate of the camera position. |
+| `camera` | `namedcam\|raceday\|house` | `basis_.*` | Camera rotation | Placement | `` | One element of the 3x3 rotation matrix that points the camera. |
+| `camera` | `namedcam\|raceday\|house` | `fov` | Field of view | Lens | `rad` | Width of the camera's view in radians. |
+| `camera` | `namedcam` | `name` | Camera name | Placement | `` | Name events use to select this camera. |
+| `camera` | `cam` | `(x\|y\|z)` | Camera position | Placement | `m` | One coordinate of the camera position. |
+| `camera` | `cam` | `(x\|y\|z)_a` | Alternate camera position | Placement | `m` | Position used for the alternate shot. |
+| `camera` | `cam` | `new_fov` | Field of view | Lens | `deg` | Camera field of view. |
+| `camera` | `cam` | `new_fov_a` | Alternate field of view | Lens | `deg` | Field of view for the alternate shot. |
+| `camera` | `cam` | `(funky_fov\|shakey\|rumble)` | Camera effect | Lens | `yes/no` | Turns a camera effect on or off (unusual lens, shake, controller rumble). |
+| `camera` | `cam` | `type` | Camera type | Placement | `` | Style of shot, e.g. CLOSEUP. |
+| `camera` | `cam` | `ex_#` | Extra camera setting | Placement | `` | Extra number that tunes the shot of this camera type. |
+| `camera` | `region_sphere` | `(location_x\|location_y\|location_z)` | Region centre | Region | `m` | One coordinate of the sphere that triggers this camera. |
+| `camera` | `region_sphere` | `radius` | Region radius | Region | `m` | Size of the region. |
+| `camera` | `region_sphere` | `group` | Region group | Region | `` | Group this region belongs to. |
+| `interlude` | `.*` | `duration` | Length | Timing | `s` | How long the sequence runs, in seconds. |
+| `interlude` | `action` | `accel` | Accelerating move | Camera move | `yes/no` | The camera move speeds up instead of moving steadily. |
+| `interlude` | `action` | `av` | Camera turn rate | Camera move | `` | Turn rate of the camera move (x, y, z). |
+| `interlude` | `action` | `(type\|dt\|order\|msg\|fov\|origin\|dir\|duration\|sample\|speech\|sound_type\|overlap\|immediate\|speed\|who\|where\|world_pt\|offset\|spacing\|yaw\|pt)` | Sequence step setting | Sequence | `` | Setting of this step. Read by the interlude loader; use of the value not decoded. |
+| `obstacles` | `.*` | `mass` | Prop weight | Physics | `` | Weight of the prop. Heavier props are pushed less. |
+| `obstacles` | `.*` | `(mx\|my\|mz)` | Rotation inertia | Physics | `` | Resistance to rotating about one axis. |
+| `obstacles` | `.*` | `friction` | Surface friction | Physics | `` | Grip between the prop and the ground. |
+| `obstacles` | `.*` | `surf_type` | Surface material | Physics | `` | Material (metal, rubber, plastic, wall) used for hit sounds and sparks. Invalid names are rejected. |
+| `obstacles` | `.*` | `hit` | Hit response | Physics | `` | Bounce/impact response when something hits the prop. |
+| `obstacles` | `.*` | `(rad\|bottom_rad\|top_rad\|inner_rad\|ring_rad)` | Prop radius | Size | `m` | Radius of the prop's collision shape. |
+| `obstacles` | `.*` | `(wid\|len\|dx\|dy\|dz)` | Prop size | Size | `m` | Width, length or half-extent of the collision shape. |
+| `obstacles` | `.*` | `type` | Collision shape | Physics | `` | Shape class of the prop (barrel, box, animation...). |
+| `obstacles` | `.*` | `model` | 3D model | Appearance | `file` | Model file drawn for the prop. |
+| `obstacles` | `.*` | `name` | Prop name | Appearance | `` | Name event files use to place the prop (the "dyno" value). |
+| `obstacles` | `.*` | `drop_height` | Drop height | Physics | `m` | Height from which the prop settles onto the ground at spawn. |
+| `obstacles` | `.*` | `flammable` | Can burn | Damage | `yes/no` | The prop can catch fire. |
+| `obstacles` | `.*` | `fire_flags` | Fire behaviour flags | Damage | `` | Bit flags controlling burning. |
+| `obstacles` | `.*` | `palette_rad` | Palette radius | Size | `m` | Radius used when the prop is chosen from the event editor palette. |
+| `ai_lines` | `.*exception.*` | `on_lon` | Exception starts | Rules | `m` | Distance along the track where the exception begins. |
+| `ai_lines` | `.*exception.*` | `off_lon` | Exception ends | Rules | `m` | Distance along the track where the exception ends. |
+| `ai_lines` | `.*exception.*` | `on_t` | Blend-in time | Rules | `s` | Time to blend into the exception. |
+| `ai_lines` | `.*exception.*` | `width` | Allowed width | Rules | `` | Sideways room the AI has in the exception. |
+| `ai_lines` | `.*exception.*` | `lookahead_f` | Look-ahead factor | Rules | `x` | Scales how far the AI looks ahead in the exception. |
+| `track_fireworks` | `source` | `effect` | Firework effect | Fireworks | `` | Name of the effect to play. |
+| `track_fireworks` | `source` | `loc` | Position | Fireworks | `m` | Where the effect starts. |
+| `track_fireworks` | `source` | `dir` | Direction | Fireworks | `` | Direction the effect fires. |
+| `track_fireworks` | `source` | `trigger` | Trigger | Fireworks | `` | Moment that starts the effect (e.g. checkered flag). |
+| `track_fireworks` | `source` | `delay` | Delay | Fireworks | `s` | Wait before the effect starts. |
+| `firework_effects` | `.*` | `(max_count\|max_life\|gravity\|drag\|texture\|radius\|alpha_ramp\|alpha_constant\|random_spread)` | Particle setting | Particles | `` | Particle setting read by the firework particle loader. |
+| `firework_effects` | `smoke` | `(spew_rate\|max_life\|start_radius\|end_radius\|alpha\|brightness\|speed)` | Smoke setting | Smoke | `` | Smoke puff setting read by the smoke loader. |
+| `collision_planes` | `extents` | `(min\|max)` | Bounding box corner | Shape | `m` | Corner of the box around the shape. |
+| `collision_planes` | `plane` | `n` | Plane normal | Shape | `` | Direction the plane faces. |
+| `collision_planes` | `plane` | `k` | Plane offset | Shape | `m` | Distance of the plane from the origin. |
+| `career` | `car` | `chassis` | Chassis | Dealer | `` | Car model (the DATA/CAR file name) sold by this entry. |
+| `career` | `car` | `price` | Price | Dealer | `$` | Dealer price before the price multiplier. |
+| `career` | `car` | `desc` | Description | Dealer | `` | Text shown at the dealer. A backslash starts a new line. |
+| `career` | `settings` | `car_price_multiplier` | Price multiplier | Dealer | `x` | Multiplies every dealer price. |
+| `career` | `vehicle` | `chassis` | Chassis | Dealer | `` | Chassis this variant belongs to. Must match a [car] entry. |
+| `career` | `vehicle` | `number` | Vehicle number | Dealer | `` | Number of the paint and dealer art (CT.RES <n>.tex, UICAR.RES uicar_<n>). |
+| `career` | `vehicle` | `body_color` | Body colour | Dealer | `rgb 0 to 255` | Body colour (red, green, blue) of this variant. |
+| `career` | `vehicle` | `group_#` | Variant group | Dealer | `` | Group number of the variant. Meaning not decoded. |
+| `career` | `class` | `class_name` | Class name | Class | `` | Name of the class (Compact, Midsize, Muscle, Special). |
+| `career` | `class` | `chassis` | Members | Class | `` | Link to the list of chassis in this class. |
+| `career` | `chassis` | `[A-Z].*` | Member chassis | Class | `` | This chassis belongs to the class. The game walks the list, so the name itself is the data; the value is empty. |
+| `career` | `chassis` | `(hurricane\|arrow)` | Member chassis | Class | `` | This chassis belongs to the class. |
+| `career` | `carstats` | `chassis` | Chassis | Ratings | `` | Chassis these ratings belong to. |
+| `career` | `carstats` | `speed` | Speed rating | Ratings | `bars` | Speed bar shown at the dealer. |
+| `career` | `carstats` | `handling` | Handling rating | Ratings | `bars` | Handling bar shown at the dealer. |
+| `career` | `carstats` | `durability` | Durability rating | Ratings | `bars` | Durability bar shown at the dealer. |
+| `career` | `carstats` | `is_demo_car` | Demo car | Ratings | `yes/no` | Car is available in the demo build. |
+| `career` | `(chassis\|engine\|crew_chief\|crew)` | `name` | Name | Crew | `` | Name of the crew member. |
+| `career` | `(chassis\|engine\|crew_chief\|crew)` | `price` | Hiring price | Crew | `$` | Cost to hire. |
+| `career` | `(chassis\|engine\|crew_chief\|crew)` | `skill` | Skill | Crew | `` | How good the crew member is. Negative values are worse than the default crew. |
+| `career` | `(chassis\|engine\|crew_chief\|crew)` | `bonus` | Bonus | Crew | `$` | Bonus paid. Name only. |
+| `career` | `(chassis\|engine\|crew_chief\|crew)` | `default` | Starting crew member | Crew | `` | Marks the crew member you start with. |
+| `career` | `(chassis\|engine\|crew_chief\|crew)` | `(rel\|short_course\|speedway\|super_speed\|road_course)` | Skill on a track type | Crew | `` | Skill on one kind of track. The game never looks this name up. |
+| `career` | `challenge` | `bet` | Bet | Challenge | `$` | Money won or lost. |
+| `career` | `challenge` | `track` | Track | Challenge | `` | Track of the challenge. |
+| `career` | `challenge` | `hometown` | Home town | Challenge | `` | Town where the challenger appears. |
+| `career` | `challenge` | `laps` | Laps | Challenge | `` | Number of laps. |
+| `career` | `challenge` | `event_type` | Event type | Challenge | `` | Kind of event (normal_race, point to point...). |
+| `career` | `challenge` | `(speed_factor)` | Challenger speed | Challenge | `x` | Speed of the challenger relative to a normal AI driver. Must be set together with skill_range ("MaltShop: Challenge %d doesn't have both speed_factor and skill_range"). |
+| `career` | `challenge` | `(skill_range)` | Challenger consistency | Challenge | `` | How much the challenger's pace varies. Set together with speed_factor. |
+| `career` | `challenge` | `leader_id` | Challenger driver | Challenge | `` | Driver number of the challenger. |
+| `career` | `challenge` | `max_cars` | Number of cars | Challenge | `` | Cars in the race. |
+| `career` | `challenge` | `rep_required` | Reputation needed | Challenge | `` | Reputation the player needs before this challenge appears. |
+| `career` | `challenge` | `(seconds)` | Time limit | Challenge | `s` | Time to beat. |
+| `career` | `challenge` | `gate` | Gate | Challenge | `` | Gate the timed run goes through. |
+| `career` | `challenge` | `vengeance_idle_t` | Wait before revenge | Challenge | `s` | Time the challenger waits before coming after you. Name only. |
+| `career` | `challenge` | `(external_table\|line_basename)` | Event layout and line | Challenge | `` | Event layout file (c_<name>) and AI line set used. |
+| `career` | `ai` | `force_ytc_on` | Always use the line | Challenge | `yes/no` | Forces the challenger onto its AI line. Name only. |
+| `career` | `.*` | `speed_factor` | AI speed | Catch-up | `x` | Speed the AI is pushed towards when the gap grows. |
+| `career` | `.*` | `compare_car_pct` | Compared car | Catch-up | `0 to 1` | Which car in the field the gap is measured to, as a share of the field. Name only. |
+| `career` | `.*` | `begin_t` | Starts after | Catch-up | `s` | Time into the race before catch-up starts. |
+| `career` | `.*` | `effect_t` | Ramp time | Catch-up | `s` | Time the catch-up takes to reach full effect. |
+| `career` | `[A-Z][A-Za-z]*` | `name` | Short name | Track | `` | Track name on menus. |
+| `career` | `[A-Z][A-Za-z]*` | `longname` | Full name | Track | `` | Full track name. |
+| `career` | `[A-Z][A-Za-z]*` | `legal_string` | Legal notice | Track | `` | Trademark notice shown with the track. |
+| `career` | `[A-Z][A-Za-z]*_(Dirt\|Cup\|Truck\|Modified)` | `time#` | Target lap time | Times | `s` | Lap time for the place given by the key number. |
+| `career` | `[A-Z][A-Za-z]*` | `(hood\|roof\|decklid\|ldoor\|rdoor\|lfender\|rfender\|trunk\|lquarter\|rquarter)` | Panel rectangle | Paint panels | `px` | Left, top, right and bottom of the panel on the car's paint texture. |
+| `career` | `[A-Z][A-Za-z]*` | `.*_rot` | Panel rotation | Paint panels | `quarter turns` | Rotation of the decal on this panel. |
+| `career` | `[A-Z][A-Za-z]*` | `.*_mirror` | Panel mirrored | Paint panels | `yes/no` | Decals are mirrored on this panel. |
+| `career` | `[A-Z][A-Za-z]*` | `alt_decklid_cam` | Alternate deck lid camera | Paint panels | `yes/no` | Uses a different camera when painting the deck lid. |
+| `career` | `.*` | `conv` | Conversion factor | Units | `x` | Multiplier from the game's internal unit to the unit shown. |
+| `career` | `.*` | `name` | Name | Text | `` | Name shown on screen. |
+| `career` | `.*` | `(desc\|text\|msg\|headline)` | Text | Text | `` | Text shown on screen. A backslash starts a new line. |
+| `career` | `.*` | `(price\|purse\|reward\|bet\|points)` | Money or points | Rewards | `` | Amount of money or points. |
+| `career` | `.*` | `(letter_address#\|letter_contact\|letter_text#)` | Letter text | Letters | `` | Line of the letter shown with this offer. The game reads the lines as a numbered list. |
+| `career` | `event_desc` | `.*` | Event description | Text | `` | Description of this event type shown before the event. |
+| `catalog` | `.*` | `name` | Part name | Part | `` | Name in the part shop. |
+| `catalog` | `.*` | `desc` | Description | Part | `` | Shop text. A backslash starts a new line. |
+| `catalog` | `.*` | `price` | Price | Part | `$` | Shop price. |
+| `catalog` | `.*` | `price_pct` | Price as share of car | Part | `0 to 1` | Price as a share of the car's price. |
+| `catalog` | `.*` | `league` | League | Fits | `` | League the part is sold in (Dirt, Modified, Cup, Truck). |
+| `catalog` | `.*` | `car_class` | Car class | Fits | `` | Class the part fits (compact, midsize, muscle). Every chassis has a class in carclass.val. |
+| `catalog` | `.*` | `power` | Power change | Engine | `fraction` | Change to peak power: 0.05 adds 5 %. |
+| `catalog` | `.*` | `power_rpm` | Peak power engine speed change | Engine | `fraction` | Change to the rpm of peak power. |
+| `catalog` | `.*` | `torque_rpm` | Peak torque engine speed change | Engine | `fraction` | Change to the rpm of peak torque. |
+| `catalog` | `.*` | `redline` | Redline change | Engine | `fraction` | Change to the redline. |
+| `catalog` | `.*` | `rpm` | Engine speed change | Engine | `fraction` | Change to engine speed. All retail parts use 0. |
+| `catalog` | `.*` | `(f_grip\|r_grip)` | Grip change (front or rear) | Handling | `fraction` | Change to front (f_) or rear (r_) tyre grip. |
+| `catalog` | `.*` | `(f_downforce\|r_downforce)` | Downforce change (front or rear) | Handling | `fraction` | Change to front or rear downforce. |
+| `catalog` | `.*` | `(f_compliance\|r_compliance)` | Suspension compliance change | Handling | `fraction` | Change to suspension compliance. All retail parts use 0. |
+| `catalog` | `.*` | `drag` | Drag change | Aerodynamics | `fraction` | Change to air drag; negative is less drag. |
+| `catalog` | `.*` | `mass` | Weight change | Body | `fraction` | Change to the car's weight; negative is lighter. |
+| `catalog` | `.*` | `brake` | Brake change | Handling | `fraction` | Change to braking force. |
+| `catalog` | `.*` | `damage` | Toughness change | Damage | `fraction` | Change to damage resistance. |
+| `catalog` | `car` | `(chassis\|body)` | Base car | Part | `` | Chassis or body this starting car uses. |
+| `eves` | `.*` | `event_type` | Event type | Event | `` | Kind of event (normal_race, battle, jump_race, demo derby...). Each type has a description in event_desc.val. |
+| `eves` | `.*` | `laps` | Laps | Event | `` | Number of laps (or rounds for arena events). |
+| `eves` | `.*` | `max_cars` | Number of cars | Event | `` | Cars in the event, including the player. |
+| `eves` | `.*` | `external_table` | Event layout | Event | `` | Event layout file (the c_<name>.va0 of the track) that places props, gates and outlines. |
+| `eves` | `.*` | `line_basename` | AI line set | Event | `` | Prefix of the AI racing-line files used (rr, opt2...). |
+| `eves` | `.*` | `(speed_factor)` | AI speed | Opponents | `x` | Speed of the computer drivers relative to normal. Must be set with skill_range ("Eve %s must have both speed_factor and skill_range or neither"). |
+| `eves` | `.*` | `(skill_range)` | AI consistency | Opponents | `` | How much the computer drivers' pace varies. Set with speed_factor. |
+| `eves` | `.*` | `easy_skill_range` | AI consistency (Easy) | Opponents | `` | Consistency on Easy. |
+| `eves` | `.*` | `(easy\|medium\|hard)_(sfd\|srd\|speed_factor\|skill_range)` | Per-difficulty AI adjustment | Opponents | `` | Per-difficulty adjustment. The game never looks this name up, so it has no effect. |
+| `eves` | `.*` | `rtt_speed_factor` | Return-to-track AI speed | Opponents | `x` | AI speed while returning to the track. Name only. |
+| `eves` | `.*` | `purse` | Prize money | Rewards | `$` | Money for winning. |
+| `eves` | `.*` | `purse_multiplier` | Prize multiplier | Rewards | `x` | Multiplies every prize. |
+| `eves` | `.*` | `points_scheme` | Points scheme | Rewards | `` | Points table. Never looked up by name. |
+| `eves` | `.*` | `rtt_points` | Points | Rewards | `` | Points awarded. Name only. |
+| `eves` | `.*` | `(league\|League)` | Racing league | Event | `` | League of the event (Dirt, Modified, Cup, Truck). |
+| `eves` | `.*` | `track` | Track | Event | `` | Track the event runs on. |
+| `eves` | `.*` | `(name\|friendly_name)` | Name | Event | `` | Name shown on menus. |
+| `eves` | `.*` | `display_name` | Display name | Event | `` | Never looked up by name; friendly_name is shown instead. |
+| `eves` | `.*` | `(date\|time)` | Date and time | Event | `` | Date or time of day of the Eve. |
+| `eves` | `.*` | `hidden` | Hidden until | Event | `` | When the event appears (e.g. until_career_done). |
+| `eves` | `.*` | `(min_rank\|max_rank)` | Rank range | Event | `` | Player ranks for which the Eve is offered. |
+| `eves` | `.*` | `(car_class)` | Car class | Entry | `` | Class of car required. |
+| `eves` | `chassis_allowed` | `.*` | Allowed car | Entry | `` | This chassis may enter the event. The name itself is the data. |
+| `eves` | `.*` | `interlude_name` | Intro sequence | Event | `` | Intro/outro sequence from intrlude.val. |
+| `eves` | `.*` | `(terrain_mask\|terrain_disable_mask\|opt_terrain)` | Track pieces shown | Event | `bits` | Which optional track pieces (ramps, gates, barriers) are present in this event. |
+| `eves` | `.*` | `(start_point\|attacker_start\|gizmo_start\|wrangler_start\|arena_place_a\|arena_place_b)` | Start position | Event | `m` | Position (x, z) in metres. |
+| `eves` | `.*` | `(damage_factor\|player_damage_tweak)` | Damage multiplier | Damage | `x` | Scales crash damage in this event (player_damage_tweak: only for the player). |
+| `eves` | `.*` | `trkshad_force_brightness` | Track shadow light level | Graphics | `0 to 1` | Overrides every track shadow's light level for this event (see shadow.val). |
+| `eves` | `.*` | `(flag_offset\|greenflag_lon\|rtt_greenflag_lon\|offtrack_flag_offset\|force_ytc_on\|rounds\|placer_dist\|shortcut_check_lon\|shortcut_side\|whip_around_start_t\|over_and_back\|gate_race\|home_eve\|in_demo\|mode\|champion_page\|display_order\|player_driver\|rtt_driver\|pos\|default_car\|default_pos\|soccer_steer\|intro_sample)` | Event setting | Event | `` | Setting read by the Eve loader. Exact effect not decoded. |
+| `drivers` | `Driver` | `name` | Driver name | Driver | `` | Name shown in results. |
+| `drivers` | `Driver` | `number` | Car number | Driver | `` | Number on the car. |
+| `drivers` | `Driver` | `chassis` | Car | Driver | `` | Chassis the driver races. |
+| `drivers` | `Driver` | `body_color` | Body colour | Driver | `` | Car colour. |
+| `drivers` | `Driver` | `body_style` | Body style | Driver | `` | Body style (e.g. chevy). |
+| `drivers` | `Driver` | `rank` | Skill rank | Driver | `` | Rank of the driver; lower ranks are better. |
+| `drivers` | `Driver` | `(road_course_rank\|short_course_rank\|speedway_rank\|super_speedway_rank\|race_image\|ui_image)` | Rank or picture per track type | Driver | `` | Never looked up by name. |
+| `drivers` | `Driver` | `(group_#\|sample)` | Driver setting | Driver | `` | Group or speech sample of the driver. |
+| `drivers` | `Info` | `(can_pit\|car_len\|car_wid\|lite_grip\|max_pack_size\|yellow_flags\|is_trailer)` | League setting | League | `` | League-wide setting (pit stops, car size, grip, pack size, yellow flags). |
+| `track_rules` | `AI` | `min_lookahead` | Shortest AI look-ahead | AI | `s` | Least time ahead the AI aims its steering. \| |
+| `track_rules` | `AI` | `max_lookahead` | Longest AI look-ahead | AI | `s` | Most time ahead the AI aims its steering. \| |
+| `track_rules` | `AI` | `min_lookahead_m` | Shortest AI look-ahead distance | AI | `m` | Least distance ahead the AI aims its steering. |
+| `track_rules` | `AI` | `fuel_per_lap` | Fuel per lap | AI | `gal` | Fuel a car uses each lap. |
+| `track_rules` | `AI` | `pit_side` | Pit side | AI | `-1 or 1` | Side of the track the pit lane is on. |
+| `track_rules` | `AI` | `(rtt_finish_lon\|rtt_pack_lon\|rtt_reset_lon\|rtt_greenflag_lon)` | Rolling start distance | AI | `m` | Distance along the track for a rolling-start stage (pack up, green flag, reset, finish). |
+| `track_rules` | `AI` | `(checks\|moveout_factor\|push_lat_sens\|yellow_moveout_f\|pitlane_penalty#\|track_type)` | AI setting | AI | `` | Setting read by the AI. Exact effect not decoded. |
+| `track_rules` | `Physics` | `dirt_track` | Dirt track | Physics | `yes/no` | Cars use their dirt tyre values (FrontDirt/RearDirt in physics.val). |
+| `track_rules` | `Physics` | `restrictor_plate` | Restrictor plate | Physics | `yes/no` | Cars use their restrictor-plate engine (EngineRestrictor in physics.val). |
+| `track_rules` | `Physics` | `qualify_laps` | Qualifying laps | Race | `` | Laps in qualifying. |
+| `track_rules` | `Physics` | `wear_factor` | Tyre wear | Physics | `x` | Scales tyre wear. |
+| `track_rules` | `Physics` | `track_type` | Track type | Race | `` | Road Course, Short Course, Speedway... |
+| `track_rules` | `Skill` | `easy_skill_range` | AI consistency (all difficulties) | AI difficulty | `` | The only difficulty value of this section the game looks up. |
+| `track_rules` | `AI.*Sim.*` | `(speed_factor\|skill_range)` | AI speed and consistency | AI difficulty | `` | Speed factor and consistency of the AI at this difficulty. |
+| `engine_sound` | `.*` | `sound` | Sound sample | Sound | `file` | Sample played (.sfx). |
+| `engine_sound` | `.*` | `sample_rpm` | Recorded engine speed | Sound | `rpm` | Engine speed the sample was recorded at; it is pitched from there. |
+| `engine_sound` | `.*` | `(focus_volume\|gain)` | Volume | Sound | `0 to 1` | Volume of the sample. |
+| `engine_sound` | `.*` | `nonfocus_volume` | Volume for other cars | Sound | `0 to 1` | Never looked up by name. |
+| `engine_sound` | `.*` | `rpm_factor` | Pitch factor | Sound | `x` | Scales how fast the pitch rises with engine speed. |
+| `engine_sound` | `.*` | `t#` | Blend point | Sound | `rpm` | Engine speed of a cross-fade point. |
+| `wheel_models` | `.*` | `(rim_diameter\|tire_diameter\|width)` | Wheel size | Wheel | `in` | Size of the wheel model. |
+| `wheel_models` | `.*` | `model` | Model | Wheel | `file` | Wheel model file. |
+| `wheel_models` | `.*` | `base` | Model base name | Wheel | `` | Base name of the wheel models. |
+| `wheel_models` | `.*` | `lod#` | Switch distance | Wheel | `m, on/off` | Distance for a detail level. |
+| `wheel_models` | `fast_remap` | `.*\\.tex` | Blur texture | Wheel | `file` | Texture swapped in for this one when the wheel spins fast. The list is walked, so the name is the data. |
+| `track_particles` | `.*` | `(texture\|model\|tex)` | Texture or model | Look | `file` | Image or model the effect draws. |
+| `track_particles` | `.*` | `(gravity\|drag\|wind\|random_wind\|max_life\|spew_rate\|num_per_spew\|alpha_constant\|alpha_ramp\|random_scalar)` | Particle setting | Particles | `` | How particles fall, drift, live and fade. |
+| `track_particles` | `.*` | `(offset\|axis\|uv\|anchor)` | Placement | Placement | `` | Where the effect sits. |
+| `track_particles` | `rotator` | `rads_per_sec` | Spin speed | Motion | `rad/s` | Speed of the spinning part. |
+| `track_particles` | `.*` | `(on\|off\|t#\|start\|finish)` | Timing | Timing | `s` | When the effect turns on and off. |
+| `event_props` | `.*` | `(.*_entrance\|.*_inside\|gate#_start\|.*_pos#)` | Place marker | Home town | `` | Position and facing of a home-town place: where you enter it, where you stop inside it, or where a car is parked. Decoded here to metres. |
+| `event_props` | `.*` | `frame#` | Position and rotation | Placement | `` | Position and orientation packed into 64 characters. Decoded here to metres. |
+| `event_props` | `.*` | `(basis_x\|basis_y\|basis_z)` | Rotation axis | Placement | `` | One axis of the 3x3 rotation of the object. |
+| `event_props` | `.*` | `origin` | Position | Placement | `m` | Position (x, y, z) in metres. |
+| `event_props` | `.*` | `circle` | Circle | Outline | `m` | Centre (x, z) and radius of a circular area, in metres. |
+| `event_props` | `.*` | `(pt\|lp)` | Point | Waypoint | `m` | Map point (x, z) in metres. |
+| `event_props` | `.*` | `(rad\|max_radius\|min_radius)` | Radius | Waypoint | `m` | Radius around the point. |
+| `event_props` | `.*` | `speed` | Speed | Waypoint | `` | Speed at this waypoint. |
+| `event_props` | `.*` | `(min_lookahead\|max_lookahead\|go_directly_dist\|repath_thresh\|vel_correct_dist\|vel_correct_min\|curvature_dist\|curvature_scale\|start_mod\|end_mod\|speed_f\|correct\|min\|max\|value\|base_lon\|dir)` | Path-following setting | AI path | `` | Setting of a scripted AI path (look-ahead, re-path and speed correction). |
+| `track_rules` | `Info` | `house_car_frame#` | Parked car position | Track info | `` | Position and facing of a parked house car. Decoded here to metres. |
+| `default_props` | `.*` | `dyno` | Prop type | Prop | `` | Name of the prop (a section of obstacle.val). |
+| `default_props` | `.*` | `(unfloat_frame#\|frame#)` | Position and rotation | Prop | `` | Packed position and orientation, decoded here to metres. |
+| `default_props` | `.*` | `sound` | Ambient sound | Prop | `file` | Sound the prop plays. |
+| `default_props` | `.*` | `volume` | Ambient sound volume | Prop | `0 to 1` | Volume of the sound. |
+| `car_efx` | `.*` | `(texture\|flare_texture)` | Texture | Look | `file` | Image drawn by the effect. |
+| `car_efx` | `.*` | `(offset\|arm\|dir\|axis\|anchor)` | Placement | Placement | `` | Where on the car the effect is mounted and which way it points (x, y, z). |
+| `car_efx` | `.*` | `(gravity\|drag\|wind\|spread\|count\|col_density)` | Particle setting | Particles | `` | How the smoke or sparks fall, drift and spread. |
+| `car_efx` | `.*` | `(uv\|show_model)` | Look | Look | `` | Texture coordinates, or whether the mount model is drawn. |
+| `effects` | `.*` | `(tex\|texture\|resource\|name)` | Texture or effect | Look | `file` | Image or effect file used. |
+| `effects` | `.*` | `(red\|green\|blue\|alpha\|color\|blend)` | Colour | Look | `` | Colour and blending of the effect. |
+| `effects` | `.*` | `(radius\|size\|offset\|slide\|u#\|v#\|start_t\|frequency\|min_lap)` | Effect setting | Effect | `` | Size, position, timing or frame of the effect. |
+| `track_fireworks` | `.*` | `(system\|list\|particle\|smoke\|flipbook\|events\|type\|name\|effect)` | Effect part | Fireworks | `` | Name of a particle system, list or flipbook that makes up the firework. |
+| `track_fireworks` | `.*` | `(alpha\|alpha_constant\|alpha_ramp\|brightness\|color\|delay\|drag\|end_radius\|gravity\|interval\|lifetime\|max_count\|max_life\|radius\|random_spread\|speed\|spew_rate\|start_radius\|texture\|trigger)` | Particle setting | Fireworks | `` | How the firework particles look, fall and fade. |
+| `track_fireworks` | `.*` | `.*_race\|eve_win\|normal_race` | Event type | Fireworks | `` | Event type this firework list plays after. The list is walked, so the name is the data. |
+
+
+---
+
 <!-- doc:decomp/DECOMP_SUBSYSTEMS repo:eod-recomp@ddb3be7d -->
 # Decompiled SLUS_209.10 Subsystems & Parity Harness
 
@@ -1997,6 +2815,354 @@ Owner rule (2026-12-15): every map × every mode × every career event runs 1–
 
 ---
 
+<!-- doc:engine/CODEBASE_AND_BUILD_MAP repo:eod-recomp@ddb3be7d -->
+# Complete Codebase, Runtime & CMake Build Map
+
+Exhaustive index of every C++ subsystem in `src/` and `runtime/`, every CMake executable and library target, and the automated `ctest` verification suite across `eod-recomp` (`main`) and `eod-recomp-shadows` (`pbr-layer2a`).
+
+## Summary Counts
+
+| Area | Count |
+| :--- | ---: |
+| Top-level `src/` module stems | 170 (249 `.cpp`/`.h` files) |
+| `src/` sub-packages (`assets`, `cooker`, `core`, `editor`, `platform`) | 5 |
+| `runtime/` subsystems | 14 |
+| CMake executables | 122 |
+| CMake libraries | 11 |
+| Registered `ctest` cases | 139 |
+| Unit/integration test sources (`tests/*.cpp`) | 56 (`+0` on `pbr-layer2a`) |
+
+## 1. `src/` Sub-Packages
+
+| Package | Files | Contents |
+| :--- | ---: | :--- |
+| `src/assets/` | 1 | `cooked_format.h` |
+| `src/cooker/` | 16 | `CMakeLists.txt`, `archive.cpp`, `cook.cpp`, `cooker.h`, `formats.cpp`, `geometry.cpp`, `nascar_car.cpp`, `nascar_car.h`, `nascar_track.cpp`, `nascar_track.h`, `retail_formats.h`, `retail_writer.cpp`, `retail_writer.h`, `surface_check.cpp`, `surface_check.h`, `textures.cpp` |
+| `src/core/` | 12 | `CMakeLists.txt`, `arena.cpp`, `arena.h`, `engine.cpp`, `engine.h`, `hot_path.h`, `jobs.cpp`, `jobs.h`, `spatial.cpp`, `spatial.h`, `track_world.cpp`, `track_world.h` |
+| `src/editor/` | 5 | `CMakeLists.txt`, `editor_document.cpp`, `editor_state.h`, `editor_ui.cpp`, `editor_ui.h` |
+| `src/platform/` | 3 | `file_io.h`, `file_io_posix.cpp`, `file_io_win32.cpp` |
+
+## 2. `src/` Modules by Subsystem
+
+| Subsystem | Count | Modules |
+| :--- | ---: | :--- |
+| **Online Multiplayer & Netplay** | 41 | `src/audio_lobby_mix` (.cpp/.h), `src/join_link` (.cpp/.h), `src/netplay_battle` (.h), `src/netplay_car` (.cpp/.h), `src/netplay_chicken` (.h), `src/netplay_content` (.h), `src/netplay_control` (.h), `src/netplay_damage_detail` (.cpp/.h), `src/netplay_design_offer` (.h), `src/netplay_eve` (.cpp/.h), `src/netplay_event_completion` (.h), `src/netplay_hooks` (.h), `src/netplay_impact_fixture` (.h), `src/netplay_impacts` (.cpp/.h), `src/netplay_invariants` (.h), `src/netplay_link` (.cpp/.h), `src/netplay_livery` (.h), `src/netplay_lobby_browser` (.h), `src/netplay_lobby_maps` (.h), `src/netplay_map_transfer` (.h), `src/netplay_mod_stream` (.cpp/.h), `src/netplay_modes_sync` (.cpp/.h), `src/netplay_names` (.cpp/.h), `src/netplay_online` (.cpp/.h), `src/netplay_online_wire` (.h), `src/netplay_peer_activity` (.h), `src/netplay_protocol` (.h), `src/netplay_protocol_v3` (.h), `src/netplay_puppet` (.h), `src/netplay_referee` (.cpp/.h), `src/netplay_relay` (.cpp/.h), `src/netplay_report` (.cpp/.h), `src/netplay_safety` (.cpp/.h), `src/netplay_session` (.cpp/.h), `src/netplay_slot_mask` (.h), `src/netplay_snapshot` (.h), `src/netplay_towed` (.cpp/.h), `src/netplay_trace` (.cpp/.h), `src/netplay_voice` (.cpp/.h), `src/netplay_wire` (.h), `src/ui_online_hub` (.cpp/.h) |
+| **Mutator Engine & Party Modes** | 11 | `src/battle_royale` (.h), `src/last_man` (.cpp/.h), `src/match_rules` (.h), `src/mutator_chain` (.cpp/.h), `src/mutator_engine` (.cpp/.h), `src/mutator_hooks` (.h), `src/mutator_native_bridge` (.cpp), `src/mutator_presets` (.h), `src/mutator_schema` (.h), `src/mutator_triggers` (.cpp/.h), `src/mutator_warp` (.cpp/.h) |
+| **Dares, Feats & Special Events** | 6 | `src/eve_tracker` (.cpp/.h), `src/extras` (.cpp/.h), `src/race_replay` (.cpp), `src/race_results` (.cpp/.h), `src/race_setup` (.cpp), `src/special_events` (.cpp/.h) |
+| **Paint Shop, Garage & Vinyls** | 22 | `src/hle_paintkit` (.cpp), `src/hle_showroom` (.cpp/.h), `src/menu_car` (.cpp/.h), `src/native_garage` (.h), `src/native_garage_appearance` (.h), `src/native_garage_damage` (.h), `src/native_garage_parts` (.h), `src/native_garage_preview` (.h), `src/native_garage_retail_parts` (.h), `src/native_garage_scene` (.h), `src/paint_gallery_client` (.cpp/.h), `src/paint_group_store` (.h), `src/paint_interior` (.h), `src/paint_library` (.cpp/.h), `src/paint_network_raster` (.h), `src/paint_png` (.h), `src/paint_projection` (.h), `src/paint_sheet` (.h), `src/paint_studio` (.cpp/.h), `src/paint_uv_domain` (.h), `src/vinyl_library` (.cpp/.h), `src/vinyl_packs` (.cpp/.h) |
+| **Battle AI, Bots & Weapons** | 13 | `src/battle_bots` (.cpp/.h), `src/battle_driver` (.cpp/.h), `src/battle_events` (.cpp/.h), `src/battle_layout` (.h), `src/battle_navigation` (.cpp/.h), `src/bone_pose` (.cpp), `src/car_damage` (.cpp), `src/car_slots` (.cpp), `src/chicken_prop` (.h), `src/chicken_replay` (.cpp), `src/chicken_weapon` (.h), `src/debris_pool` (.cpp), `src/grid_spawn` (.cpp/.h) |
+| **Career, Saves & Progression** | 6 | `src/career_saves` (.cpp/.h), `src/career_upgrades` (.cpp/.h), `src/career_warp` (.cpp), `src/hle_career` (.cpp/.h), `src/hle_dev_career` (.cpp), `src/native_save` (.cpp/.h) |
+| **Native Plume Renderer & Scene Hooks** | 20 | `src/detail_fov_policy` (.h), `src/draw_distance` (.h), `src/hle_camera` (.cpp), `src/hle_draw_distance` (.cpp), `src/hle_hud` (.cpp), `src/hle_lod` (.cpp), `src/hle_movie` (.cpp), `src/hle_stream` (.cpp), `src/lod_thresholds` (.h), `src/native_effects_imm` (.cpp), `src/native_fog` (.cpp), `src/native_lod` (.cpp), `src/native_material_state` (.cpp), `src/native_shadows_flares` (.cpp), `src/native_texstate` (.cpp), `src/native_texture_upload` (.cpp), `src/native_world` (.cpp), `src/render_queue` (.cpp), `src/render_trace` (.cpp), `src/visual_car_list` (.cpp) |
+| **NASCAR & Custom Mod Content** | 11 | `src/added_car_files` (.h), `src/arcade_mod_badges` (.cpp), `src/catalog_cache` (.h), `src/custom_map_collision` (.cpp/.h), `src/custom_map_physics` (.cpp), `src/hle_nascar_audio` (.cpp/.h), `src/hle_nascar_class` (.cpp/.h), `src/hle_nascar_wheels` (.cpp), `src/mod_cars` (.cpp/.h), `src/mod_tracks` (.cpp/.h), `src/nascar_engine_audio` (.h) |
+| **Decompiled SLUS_209.10 Subsystems** | 18 | `src/decomp_asymmetric_events` (.cpp/.h), `src/decomp_battle_ai` (.cpp/.h), `src/decomp_battle_roster` (.cpp/.h), `src/decomp_career_garage` (.cpp/.h), `src/decomp_chicken_weapon` (.cpp/.h), `src/decomp_ghost_race` (.cpp), `src/decomp_graphics_env` (.cpp/.h), `src/decomp_hud_audio_cam` (.cpp/.h), `src/decomp_mmo_broadphase_scol` (.cpp/.h), `src/decomp_mmo_entity_physics` (.cpp/.h), `src/decomp_mmo_sim` (.cpp/.h), `src/decomp_online_sim` (.cpp/.h), `src/decomp_physics_collision` (.cpp/.h), `src/decomp_race_lifecycle` (.cpp/.h), `src/decomp_race_trailer_chain` (.cpp/.h), `src/decomp_session_eve` (.cpp/.h), `src/decomp_vehicle_control` (.cpp), `src/decomp_vehicle_interactions` (.cpp/.h) |
+| **MMO Scaling, Physics & Simulation Pools** | 8 | `src/game_patches` (.cpp/.h), `src/guest_pool` (.cpp), `src/hle_heapcheck` (.cpp), `src/hle_log` (.cpp), `src/hle_recovery` (.cpp), `src/mmo_entity_pools` (.cpp/.h), `src/session_start` (.cpp/.h), `src/vehicle_dynamics` (.cpp) |
+| **MCP QA, Telemetry, Live Link & Crash Reports** | 11 | `src/agent_bad_line` (.cpp), `src/agent_mcp` (.cpp/.h), `src/agent_online_qa` (.cpp/.h), `src/crash_report_server` (.h), `src/crash_report_text` (.cpp), `src/crash_report_upload` (.cpp/.h), `src/live_link` (.cpp/.h), `src/play_stats` (.cpp/.h), `src/play_stats_watch` (.cpp), `src/ui_menu_engine` (.cpp/.h), `src/ui_mode_huds` (.cpp/.h) |
+| **Other `src/` Modules** | 3 | `src/movie_bits` (.cpp/.h), `src/watch_camera` (.cpp/.h), `src/workshop_service` (.cpp/.h) |
+
+## 3. `runtime/` Subsystems
+
+| Subsystem | Files | Key Modules |
+| :--- | ---: | :--- |
+| `runtime/app/` | 14 | `disc_import.cpp`, `disc_import.h`, `game_frontend.h`, `iso9660.cpp`, `iso9660.h`, `macos_app.h`, `macos_app.mm`, `microphone_permission.h`, `microphone_permission.mm`, `online_profile.cpp`, `online_profile.h`, `windows_disc.cpp`, `windows_disc.h`, `windows_settings.h` |
+| `runtime/core/` | 41 | `config.cpp`, `config.h`, `cpu.cpp`, `cpu.h`, `crash_context.h`, `crash_handler.cpp`, `crash_handler.h`, `diff_harness.cpp`, `diff_harness.h`, `editor_frame_stream.cpp`, `editor_frame_stream.h`, `editor_input.cpp`, `editor_input.h`, `ee_format.cpp` (+27 more) |
+| `runtime/gs/` | 45 | `alpha_order.h`, `alpha_range.h`, `alpha_tiles.h`, `display_history_vk.hlsl`, `display_history_vk.inc`, `gpu_upload_blocks.h`, `gs.cpp`, `gs.h`, `gs_capture_io.h`, `gs_d3d11.cpp`, `gs_draw.cpp`, `gs_env.h`, `gs_hw.h`, `gs_hw_select.cpp` (+31 more) |
+| `runtime/hw/` | 7 | `hw.cpp`, `hw.h`, `ipu.cpp`, `ipu.h`, `ipu_vlc.inc`, `offload.cpp`, `offload.h` |
+| `runtime/include/` | 7 | `ee.h`, `matrix_producer.h`, `physics_transfer.h`, `sse_compat.h`, `vehicle_dynamics.h`, `visual_car_list.h`, `vu.h` |
+| `runtime/iop/` | 23 | `chord_guard.h`, `custom_music.cpp`, `custom_music.h`, `fileio.cpp`, `iop.h`, `mc.cpp`, `menu_music.cpp`, `menu_music.h`, `misc.cpp`, `modules.cpp`, `music_blocks.h`, `music_core.cpp`, `music_core.h`, `music_decode.cpp` (+9 more) |
+| `runtime/kernel/` | 4 | `kernel.cpp`, `kernel.h`, `vblank_input.h`, `vblank_pacing.h` |
+| `runtime/mods/` | 7 | `mod_library.cpp`, `mod_library.h`, `mod_package.cpp`, `mod_package.h`, `mod_types.h`, `mod_worker.cpp`, `mod_worker.h` |
+| `runtime/platform/` | 16 | `audio_gain.h`, `display_rect.h`, `editor_test_startup.h`, `headless_controller.h`, `keyboard_input.h`, `pad_script.h`, `platform.h`, `platform_posix.cpp`, `platform_sdl3.cpp`, `platform_win32.cpp`, `presentation.h`, `screenshot_size.h`, `sdl_input.cpp`, `sdl_input.h` (+2 more) |
+| `runtime/remaster/` | 13 | `asset_registry.cpp`, `asset_registry.h`, `ee_texture_decoder.cpp`, `ee_texture_decoder.h`, `graf_loader.cpp`, `graf_loader.h`, `remaster_pbr.hlsl`, `remaster_renderer.cpp`, `remaster_renderer.h`, `remaster_shaders_spv.inc`, `scene_bridge.cpp`, `scene_bridge.h`, `scene_types.h` |
+| `runtime/render/` | 37 | `bootstrap_quad.hlsl`, `bootstrap_quad_spv.inc`, `cooked_interior.h`, `custom_world_raster.h`, `draw_batcher.h`, `editor_environment.h`, `hud_trace.cpp`, `hud_trace.h`, `material_table.inc`, `menu_model.cpp`, `menu_model.h`, `menu_model.hlsl`, `menu_model_spv.inc`, `native_feed.cpp` (+23 more) |
+| `runtime/ui/` | 128 | `Anoka.jpg`, `Ashland.jpg`, `Baxter.jpg`, `Dennison.jpg`, `Dundas.jpg`, `Eagan.jpg`, `Gilroy.jpg`, `Hampton.jpg`, `Hastings.jpg`, `Home.jpg`, `Kenyon.jpg`, `Mankato.jpg`, `README.md`, `Welch.jpg` (+114 more) |
+| `runtime/vfs/` | 4 | `custom_map.cpp`, `custom_map.h`, `layered_vfs.cpp`, `layered_vfs.h` |
+| `runtime/vu/` | 10 | `reference_control.cpp`, `reference_interpreter.inc`, `scene_capture.cpp`, `scene_capture.h`, `scene_emit.cpp`, `scene_emit.h`, `unretired.cpp`, `vif.cpp`, `vif.h`, `vu.cpp` |
+
+## 4. CMake Executables & Libraries
+
+| Kind | Target | Defined In |
+| :--- | :--- | :--- |
+| Library | `eod_plume` | `CMakeLists.txt` |
+| Library | `eod_plume_scene` | `CMakeLists.txt` |
+| Library | `eod_gen` | `CMakeLists.txt` |
+| Library | `eod_tracy_client` | `CMakeLists.txt` |
+| Library | `eod_headless_server_core` | `CMakeLists.txt` |
+| Library | `eod_gallery_core` | `CMakeLists.txt` |
+| Library | `eod_core` | `src/core/CMakeLists.txt` |
+| Library | `eod_cooker` | `src/cooker/CMakeLists.txt` |
+| Library | `eod_editor` | `src/editor/CMakeLists.txt` |
+| Library | `eod_native_kit_core` | `tools/native_kit/CMakeLists.txt` |
+| Library | `eod_native_kit` | `tools/native_kit/CMakeLists.txt` |
+| Executable | `eod` | `CMakeLists.txt` |
+| Executable | `plume_scene_test` | `CMakeLists.txt` |
+| Executable | `plume_s5_budget_test` | `CMakeLists.txt` |
+| Executable | `plume_pacing_cull_test` | `CMakeLists.txt` |
+| Executable | `editor_test_startup_test` | `CMakeLists.txt` |
+| Executable | `eod_nascar_wheel_hook_test` | `CMakeLists.txt` |
+| Executable | `nascar_class_test` | `CMakeLists.txt` |
+| Executable | `nascar_audio_gear_test` | `CMakeLists.txt` |
+| Executable | `eod_${overlay_kind}_overlay_test` | `CMakeLists.txt` |
+| Executable | `layered_vfs_test` | `CMakeLists.txt` |
+| Executable | `mod_library_test` | `CMakeLists.txt` |
+| Executable | `eod_gs_capture_io_test` | `CMakeLists.txt` |
+| Executable | `eod_alpha_range_test` | `CMakeLists.txt` |
+| Executable | `eod_texture_replacements_test` | `CMakeLists.txt` |
+| Executable | `eod_hud_edge_test` | `CMakeLists.txt` |
+| Executable | `eod_recovery_test` | `CMakeLists.txt` |
+| Executable | `eod_live_cheats_test` | `CMakeLists.txt` |
+| Executable | `eod_career_unlocks_test` | `CMakeLists.txt` |
+| Executable | `eod_showroom_camera_test` | `CMakeLists.txt` |
+| Executable | `ui_menu_engine_test` | `CMakeLists.txt` |
+| Executable | `ui_menu_crash_experiment_test` | `CMakeLists.txt` |
+| Executable | `battle_driver_test` | `CMakeLists.txt` |
+| Executable | `battle_navigation_test` | `CMakeLists.txt` |
+| Executable | `battle_events_test` | `CMakeLists.txt` |
+| Executable | `session_start_test` | `CMakeLists.txt` |
+| Executable | `arcade_mod_badges_test` | `CMakeLists.txt` |
+| Executable | `frontend_menu_test` | `CMakeLists.txt` |
+| Executable | `observability_test` | `CMakeLists.txt` |
+| Executable | `phase2_stability_test` | `CMakeLists.txt` |
+| Executable | `phase4a_display_vsync_test` | `CMakeLists.txt` |
+| Executable | `phase4b_culling_lod_fov_test` | `CMakeLists.txt` |
+| Executable | `phase4c_culling_shadows_textures_test` | `CMakeLists.txt` |
+| Executable | `phase6_input_mapping_test` | `CMakeLists.txt` |
+| Executable | `custom_music_test` | `CMakeLists.txt` |
+| Executable | `custom_world_raster_test` | `CMakeLists.txt` |
+| Executable | `custom_map_physics_test` | `CMakeLists.txt` |
+| Executable | `battle_bots_test` | `CMakeLists.txt` |
+| Executable | `eod_lod_runtime_test` | `CMakeLists.txt` |
+| Executable | `eod_native_texture_upload_test` | `CMakeLists.txt` |
+| Executable | `eod_visual_car_list_test` | `CMakeLists.txt` |
+| Executable | `eod_decomp_career_garage_test` | `CMakeLists.txt` |
+| Executable | `eod_decomp_hud_audio_cam_test` | `CMakeLists.txt` |
+| Executable | `eod_decomp_mmo_entity_physics_test` | `CMakeLists.txt` |
+| Executable | `eod_decomp_race_trailer_chain_test` | `CMakeLists.txt` |
+| Executable | `eod_mmo_pool_limits_test` | `CMakeLists.txt` |
+| Executable | `eod_decomp_asymmetric_events_test` | `CMakeLists.txt` |
+| Executable | `multitarget_asymmetric_events_test` | `CMakeLists.txt` |
+| Executable | `eod_decomp_vehicle_interactions_test` | `CMakeLists.txt` |
+| Executable | `eod_decomp_session_eve_test` | `CMakeLists.txt` |
+| Executable | `eod_render_queue_test` | `CMakeLists.txt` |
+| Executable | `eod_alpha_tiles_test` | `CMakeLists.txt` |
+| Executable | `eod_alpha_order_test` | `CMakeLists.txt` |
+| Executable | `eod_physics_transfer_test` | `CMakeLists.txt` |
+| Executable | `eod_vehicle_dynamics_test` | `CMakeLists.txt` |
+| Executable | `eod_native_camera_test` | `CMakeLists.txt` |
+| Executable | `r0_2a_resident_texture_test` | `CMakeLists.txt` |
+| Executable | `r0_2b_draw_batching_test` | `CMakeLists.txt` |
+| Executable | `eod_present_timing_test` | `CMakeLists.txt` |
+| Executable | `eod_gs_pixel_math_test` | `CMakeLists.txt` |
+| Executable | `eod_gs_sprite_edges_test` | `CMakeLists.txt` |
+| Executable | `eod_gs_page_coverage_test` | `CMakeLists.txt` |
+| Executable | `eod_gpu_upload_blocks_test` | `CMakeLists.txt` |
+| Executable | `eod_static_immediate_test` | `CMakeLists.txt` |
+| Executable | `eod_gs_transfer_chunk_test` | `CMakeLists.txt` |
+| Executable | `eod_gs_cpu_write_fixture` | `CMakeLists.txt` |
+| Executable | `eod_gs_pixel_fixture` | `CMakeLists.txt` |
+| Executable | `eodsetup` | `CMakeLists.txt` |
+| Executable | `eod_input_test` | `CMakeLists.txt` |
+| Executable | `eod_pad_rpc_test` | `CMakeLists.txt` |
+| Executable | `eod_mc_test` | `CMakeLists.txt` |
+| Executable | `eod_keyboard_test` | `CMakeLists.txt` |
+| Executable | `eod_pad_script_test` | `CMakeLists.txt` |
+| Executable | `eod_mac_mod_profile_test` | `CMakeLists.txt` |
+| Executable | `host_file_test` | `CMakeLists.txt` |
+| Executable | `windows_player_library_test` | `CMakeLists.txt` |
+| Executable | `iso9660_test` | `CMakeLists.txt` |
+| Executable | `disc_import_cli` | `CMakeLists.txt` |
+| Executable | `macos_startup_test` | `CMakeLists.txt` |
+| Executable | `audio_volume_test` | `CMakeLists.txt` |
+| Executable | `world_visibility_test` | `CMakeLists.txt` |
+| Executable | `native_weapon_test` | `CMakeLists.txt` |
+| Executable | `movie_bits_test` | `CMakeLists.txt` |
+| Executable | `display_composition_test` | `CMakeLists.txt` |
+| Executable | `eod_worker_shutdown_test` | `CMakeLists.txt` |
+| Executable | `netplay_map_transfer_test` | `CMakeLists.txt` |
+| Executable | `netplay_content_test` | `CMakeLists.txt` |
+| Executable | `live_link_test` | `CMakeLists.txt` |
+| Executable | `netplay_mod_stream_test` | `CMakeLists.txt` |
+| Executable | `netplay_livery_test` | `CMakeLists.txt` |
+| Executable | `netplay_design_offer_test` | `CMakeLists.txt` |
+| Executable | `garage_relay_test` | `CMakeLists.txt` |
+| Executable | `garage_relay` | `CMakeLists.txt` |
+| Executable | `netplay_rules_test` | `CMakeLists.txt` |
+| Executable | `netplay_event_completion_test` | `CMakeLists.txt` |
+| Executable | `netplay_control_test` | `CMakeLists.txt` |
+| Executable | `music_volume_test` | `CMakeLists.txt` |
+| Executable | `netplay_voice_test` | `CMakeLists.txt` |
+| Executable | `netplay_state_test` | `CMakeLists.txt` |
+| Executable | `mutator_engine_test` | `CMakeLists.txt` |
+| Executable | `netplay_protocol_test` | `CMakeLists.txt` |
+| Executable | `netplay_protocol_v3_test` | `CMakeLists.txt` |
+| Executable | `netplay_latency_loopback_test` | `CMakeLists.txt` |
+| Executable | `netplay_modes_sync_test` | `CMakeLists.txt` |
+| Executable | `netplay_fuzz_safety_test` | `CMakeLists.txt` |
+| Executable | `ui_hub_zero_cli_test` | `CMakeLists.txt` |
+| Executable | `ui_mode_huds_test` | `CMakeLists.txt` |
+| Executable | `netplay_online_test` | `CMakeLists.txt` |
+| Executable | `netplay_server_core_test` | `CMakeLists.txt` |
+| Executable | `remaster_engine_test` | `CMakeLists.txt` |
+| Executable | `netplay_online_probe` | `CMakeLists.txt` |
+| Executable | `paint_studio_test` | `CMakeLists.txt` |
+| Executable | `paint_library_test` | `CMakeLists.txt` |
+| Executable | `paint_shop_input_test` | `CMakeLists.txt` |
+| Executable | `visual_inspector_test` | `CMakeLists.txt` |
+| Executable | `native_save_test` | `CMakeLists.txt` |
+| Executable | `eod_gallery_service` | `CMakeLists.txt` |
+| Executable | `paint_gallery_service_test` | `CMakeLists.txt` |
+| Executable | `eod_kit_cli` | `tools/native_kit/CMakeLists.txt` |
+| Executable | `native_kit_test` | `tools/native_kit/CMakeLists.txt` |
+| Executable | `eod_editor` | `tools/editor/CMakeLists.txt` |
+| Executable | `eod_mod_validator` | `tools/editor/CMakeLists.txt` |
+| Executable | `eod_editor_tests` | `tools/editor/CMakeLists.txt` |
+
+## 5. Registered `ctest` Verification Suite (139 tests)
+
+| Test Name | Command |
+| :--- | :--- |
+| `PlumeScene` | `plume_scene_test` |
+| `PlumePaintMaterials` | `plume_scene_test --paint-only` |
+| `PlumeS5Budget` | `plume_s5_budget_test` |
+| `PlumePacingCull` | `plume_pacing_cull_test` |
+| `EditorTestStartup` | `editor_test_startup_test` |
+| `SymbolsDB` | `${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/test_symbols.py` |
+| `NascarWheelHook` | `eod_nascar_wheel_hook_test` |
+| `NascarClass4` | `nascar_class_test` |
+| `NascarAudioGear` | `nascar_audio_gear_test` |
+| `ModOverlay-${overlay_kind}` | `eod_${overlay_kind}_overlay_test` |
+| `LayeredVfs` | `layered_vfs_test` |
+| `ModLibrary` | `mod_library_test` |
+| `GSCaptureIO` | `eod_gs_capture_io_test` |
+| `AlphaPassRange` | `eod_alpha_range_test` |
+| `HostTextureReplacements` | `eod_texture_replacements_test` |
+| `HUDEdges` | `eod_hud_edge_test` |
+| `HUDEdgesDisabled` | `eod_hud_edge_test disabled` |
+| `HUDEdgesTrace` | `eod_hud_edge_test` |
+| `ManualRecovery` | `eod_recovery_test` |
+| `LiveCheats` | `eod_live_cheats_test` |
+| `CareerUnlocks` | `eod_career_unlocks_test` |
+| `ShowroomCamera` | `eod_showroom_camera_test` |
+| `UIMenuEngine` | `ui_menu_engine_test` |
+| `UIMenuCrashExperiment` | `ui_menu_crash_experiment_test` |
+| `battle_course_navigation` | `battle_navigation_test` |
+| `battle_event_resources` | `battle_events_test` |
+| `session_start_parser` | `session_start_test` |
+| `ArcadeModBadges` | `arcade_mod_badges_test "${CMAKE_CURRENT_BINARY_DIR}/test-arcade-mod-badges"` |
+| `frontend_menu` | `frontend_menu_test` |
+| `observability` | `observability_test` |
+| `phase2_stability` | `phase2_stability_test` |
+| `phase4a_display_vsync` | `phase4a_display_vsync_test` |
+| `phase4b_culling_lod_fov` | `phase4b_culling_lod_fov_test` |
+| `phase4c_culling_shadows_textures` | `phase4c_culling_shadows_textures_test` |
+| `phase6_input_mapping` | `phase6_input_mapping_test` |
+| `CustomMusic` | `custom_music_test` |
+| `CustomWorldRaster` | `custom_world_raster_test` |
+| `CustomMapPhysics` | `custom_map_physics_test` |
+| `battle_bot_construction` | `battle_bots_test` |
+| `battle_driver_controls` | `battle_driver_test` |
+| `CreatorLiveNavigation` | `battle_driver_test --navigation-route` |
+| `LODRuntime-${lod_mode}` | `eod_lod_runtime_test ${lod_mode}` |
+| `LODRuntime-maximum-distance` | `eod_lod_runtime_test maximum 8` |
+| `NativeTextureUploadProducer` | `eod_native_texture_upload_test` |
+| `VisualCarListNative` | `eod_visual_car_list_test` |
+| `VisualCarListOriginal` | `eod_visual_car_list_test original` |
+| `VisualCarListDiff` | `eod_visual_car_list_test diff` |
+| `DecompCareerGarage` | `eod_decomp_career_garage_test` |
+| `DecompHudAudioCam` | `eod_decomp_hud_audio_cam_test` |
+| `DecompMmoEntityPhysics` | `eod_decomp_mmo_entity_physics_test` |
+| `DecompRaceTrailerChain` | `eod_decomp_race_trailer_chain_test` |
+| `MmoPoolLimits-diff` | `eod_mmo_pool_limits_test diff` |
+| `MmoPoolLimits-stress` | `eod_mmo_pool_limits_test stress` |
+| `DecompAsymmetricEvents` | `eod_decomp_asymmetric_events_test` |
+| `MultiTargetAsymmetricEvents` | `multitarget_asymmetric_events_test` |
+| `DecompVehicleInteractions` | `eod_decomp_vehicle_interactions_test` |
+| `DecompSessionEve` | `eod_decomp_session_eve_test` |
+| `DecompSessionEve-hooks` | `eod_decomp_session_eve_test hooks` |
+| `RenderQueue-${queue_mode}` | `eod_render_queue_test ${queue_mode}` |
+| `AlphaPassTiles` | `eod_alpha_tiles_test` |
+| `AlphaPassOrder` | `eod_alpha_order_test` |
+| `RibbonStripInterpreterParity` | `eod --test-ribbon-strip ${CMAKE_SOURCE_DIR}/SLUS_209.10` |
+| `PhysicsRecordTransfers` | `eod_physics_transfer_test` |
+| `VehicleDynamicsKernel` | `eod_vehicle_dynamics_test` |
+| `NativeCamera-${camera_aspect}` | `eod_native_camera_test "${camera_aspect}"` |
+| `R02aResidentTexture` | `r0_2a_resident_texture_test` |
+| `R02bDrawBatching` | `r0_2b_draw_batching_test` |
+| `VulkanPresentTiming` | `eod_present_timing_test` |
+| `GSPixelArithmetic` | `eod_gs_pixel_math_test` |
+| `GSSpriteEdges` | `eod_gs_sprite_edges_test` |
+| `GSPageCoverage` | `eod_gs_page_coverage_test` |
+| `GPUUploadBlocks` | `eod_gpu_upload_blocks_test` |
+| `NativeStaticImmediate` | `eod_static_immediate_test` |
+| `GSTransferChunks` | `eod_gs_transfer_chunk_test` |
+| `R7ReleaseGate` | `${Python3_EXECUTABLE}` |
+| `VulkanGSCPUWrites` | `${Python3_EXECUTABLE}` |
+| `VulkanGSCPUWrites6x` | `${Python3_EXECUTABLE}` |
+| `VulkanGSUploads${upload_scale}x` | `${Python3_EXECUTABLE}` |
+| `GSCaptureReplay` | `${Python3_EXECUTABLE}` |
+| `VulkanGSPixels` | `${Python3_EXECUTABLE}` |
+| `VulkanGSAlphaRange${alpha_scale}x` | `${Python3_EXECUTABLE}` |
+| `VulkanGSStateCache${alpha_scale}x` | `${Python3_EXECUTABLE}` |
+| `VulkanGSTextureHash${alpha_scale}x` | `${Python3_EXECUTABLE}` |
+| `keyboard` | `eod_keyboard_test` |
+| `pad_script` | `eod_pad_script_test` |
+| `mc_persistence` | `eod_mc_test` |
+| `pad_rpc` | `eod_pad_rpc_test` |
+| `input` | `eod_input_test` |
+| `mac_mod_profiles` | `eod_mac_mod_profile_test "${CMAKE_CURRENT_BINARY_DIR}/test-mac-mod-profiles"` |
+| `mac_public_mod_profile` | `${Python3_EXECUTABLE}` |
+| `windows_player_library` | `windows_player_library_test` |
+| `host_file` | `host_file_test` |
+| `iso9660` | `iso9660_test` |
+| `macos_startup_headless` | `macos_startup_test` |
+| `macos_self_contained` | `sh -c` |
+| `audio_volume_offline` | `audio_volume_test` |
+| `world_visibility_boundaries` | `world_visibility_test` |
+| `r7_audit_parser` | `${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tests/r7_audit_test.py"` |
+| `native_chicken_weapon` | `native_weapon_test` |
+| `movie_bits_differential` | `movie_bits_test` |
+| `display_composition_cpu` | `display_composition_test` |
+| `WorkerShutdown` | `eod_worker_shutdown_test` |
+| `NetplayMapTransfer` | `${Python3_EXECUTABLE}` |
+| `netplay_content` | `netplay_content_test` |
+| `LiveLink` | `live_link_test` |
+| `netplay_mod_stream` | `netplay_mod_stream_test` |
+| `netplay_livery` | `netplay_livery_test` |
+| `netplay_design_offer` | `netplay_design_offer_test` |
+| `netplay_garage_relay` | `garage_relay_test` |
+| `netplay_rules` | `netplay_rules_test` |
+| `netplay_event_completion` | `netplay_event_completion_test` |
+| `netplay_control_codec` | `netplay_control_test` |
+| `netplay_trace_compare` | `${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/netplay_compare_test.py` |
+| `music_volume` | `music_volume_test` |
+| `netplay_voice_codec` | `netplay_voice_test` |
+| `netplay_state_sync` | `netplay_state_test` |
+| `MutatorEngine` | `mutator_engine_test` |
+| `netplay_protocol_codec` | `netplay_protocol_test` |
+| `netplay_protocol_v3` | `netplay_protocol_v3_test` |
+| `netplay_latency_loopback` | `netplay_latency_loopback_test` |
+| `netplay_modes_sync` | `netplay_modes_sync_test` |
+| `netplay_fuzz_safety` | `netplay_fuzz_safety_test` |
+| `ui_hub_zero_cli` | `ui_hub_zero_cli_test` |
+| `ui_mode_huds` | `ui_mode_huds_test` |
+| `netplay_invariants_test` | `${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tests/netplay_invariants_test.py` |
+| `netplay_online_codec` | `netplay_online_test` |
+| `netplay_server_core` | `netplay_server_core_test` |
+| `RemasterEngine` | `remaster_engine_test` |
+| `PaintStudio` | `paint_studio_test` |
+| `PaintLibrary` | `paint_library_test` |
+| `PaintShopInput` | `paint_shop_input_test` |
+| `VisualInspector` | `visual_inspector_test` |
+| `NativeSave` | `native_save_test` |
+| `PaintGalleryService` | `paint_gallery_service_test` |
+| `NativeKit` | `native_kit_test` |
+| `EditorSubsystems` | `eod_editor_tests` |
+| `ModValidatorSelfTest` | `eod_mod_validator --self-test` |
+| `CreationKit_${suite}` | `"${Python3_EXECUTABLE}" "${EOD_REPOSITORY}/tools/tests/test_${suite}.py"` |
+| `CreationKit_Swift` | `"${SWIFT_EXECUTABLE}" test` |
+
+
+---
+
 <!-- doc:engine/CPP20_ARCHITECTURE_SPEC repo:eod-recomp@ddb3be7d -->
 # EOD engine + World Editor: unified pure C++20 architecture (v2.0)
 
@@ -2086,6 +3252,85 @@ Audience: LLM agents. Owner-set 2026-12-14. Authoritative where `CLAUDE.md` is s
 ## Stock-opponent live route handoff (open)
 - Facts (HANDOFF.md): stock AI reads ref-counted ILIN cache unchanged after authored-map ACK (125 nodes, 4 refs). Loader `0x0013D740`, node accessor `0x0013AF20`, next-link `0x0013AF48`, cache `0x003CD190`. Reads live 60-byte node pointers; depends on tangents, segment/cumulative + header lap lengths, branch-progress map, per-car race/lap state. Battle pursuit is a separate controller (`src/battle_driver.cpp`).
 - Rule: no in-place guest pointer/topology mutation, no lap-progress reset. Build stable-ID immutable native route + progress remap at the simulation boundary; prove same lap, segment/progress, velocity per car across remount with `EOD_DIFF=1` before switching the controller.
+
+
+---
+
+<!-- doc:engine/GAMEPLAY_MODES_AND_SERVICES repo:eod-recomp@ddb3be7d -->
+# Custom Party Modes, Restored Dares & Community Backend Services
+
+Technical reference for the built-in Mutator Engine gametypes, restored disc Dares & cut events, and the self-hostable C++/SQL backend services shipped with `eod-recomp`.
+
+## 1. Mutator Engine & Online Party Modes (`src/mutator_*`)
+
+Track-anchored spatial zones (`arena_center` / `spline_pct`) let every preset run cleanly across Homebase and all 16 retail tracks (plus custom/NASCAR tracks).
+
+| Preset Enum | ID | Notes |
+| :--- | ---: | :--- |
+| `PRESET_STANDARD` | `0` | Active built-in gametype preset |
+| `PRESET_RETIRED` | `1` | was Battle Royale; saves and lobbies carry these numbers, so a retired one stays unused |
+| `PRESET_TIPS_TAG` | `2` | Active built-in gametype preset |
+| `PRESET_INFECTION` | `3` | Active built-in gametype preset |
+| `PRESET_DESTRUCTIONWARE` | `4` | Active built-in gametype preset |
+| `PRESET_FIESTA_ROULETTE` | `5` | Active built-in gametype preset |
+| `PRESET_RETIRED_2` | `6` | was Chain Gang; it comes back as a Chain Race with players chained together |
+| `PRESET_CUSTOM_JSON` | `7` | Active built-in gametype preset |
+| `PRESET_COUNT` | `8` | Active built-in gametype preset |
+
+- **Key source files:** `src/mutator_engine.{h,cpp}`, `src/mutator_schema.h`, `src/mutator_presets.h`, `src/mutator_triggers.{h,cpp}`, `src/mutator_warp.{h,cpp}`, `src/mutator_hooks.h`, `src/mutator_native_bridge.cpp`, `src/battle_royale.h`, `src/last_man.{h,cpp}`, `src/netplay_modes_sync.{h,cpp}`, `src/ui_mode_huds.{h,cpp}`.
+
+## 2. Restored Dares, Feats & Cut Retail Events (`src/special_events.*`)
+
+Exposes all 30 disc Dares (including 4 hidden championship Eves) and cut retail events directly into the Unified UI and online lobbies, with honest completion tracking in `<user data>/saves/dares.json`.
+
+## 3. Standalone Backend Services & Community Infrastructure
+
+### Garage Code Multiplayer Relay (`tools/relay/`)
+- **Components:** `tools/relay/main.cpp`, `tools/relay/relay_core.h`, `tools/relay/eod-garage-relay.service` (systemd unit).
+- **Client integration:** `src/netplay_relay.{h,cpp}`, `src/netplay_link.{h,cpp}`, `src/join_link.{h,cpp}`, and `tools/join_page/index.html` (shareable Discord/chat invite URLs that deep-link straight into the lobby).
+- **Local QA isolation:** `online_start` in `src/agent_mcp.cpp` spawns a private loopback relay so multi-client automated tests never touch public lobbies unless `live: true` is set.
+
+### Native Livery Gallery Service (`tools/native_gallery/`)
+- **Binary target:** `eod_gallery_service <storage_dir> <port>` (configured client-side via `EOD_GALLERY_ENDPOINT`; local/offline fallback when unset).
+- **Storage:** Atomic `gallery.json` metadata + immutable content-addressed `.eodlivery` packages under `livery_share/cache/`.
+
+| Endpoint | Behaviour |
+| :--- | :--- |
+| `POST /v1/creators` | Register a unique creator alias and issue a private creator token. |
+| `GET /v1/creator` | Validate a Bearer token and return its creator identity. |
+| `GET /v1/creator/listings` | Return the signed-in creator’s published, pending, private and declined revisions. |
+| `GET /v1/listings?stem=&layout=&query=&creator=&finish=&sort=&offset=` | Browse approved public compatible listings, including creator and finish filters, package byte size, 48-result pages and total. Sort with `newest`, `title`, `creator`, or `most_liked`. |
+| `POST /v1/revisions?revision=&visibility=&rights_ack=` | Authenticated binary upload. Validate the content digest, layout and remix lineage. Public/unlisted publication requires an explicit artwork sharing acknowledgement and stays pending moderation. |
+| `GET /v1/previews/<sha256>` | Fetch a bounded, package-derived preview PNG for an accessible published revision. Listings advertise SHA-256, exact size and material properties; the client checks digest and decoded dimensions before caching independently of full design packages. |
+| `GET /v1/revisions/<sha256>` | Download a published immutable revision. Private revisions require the owner's token. |
+| `POST /v1/likes` | Signed-in creator sets or removes their like on an accessible published revision. JSON body contains `revision` and boolean `liked`. Counts are persisted and mutations are idempotent. |
+| `POST /v1/reports` | Register a creator's bounded reason against an accessible revision. |
+| `POST /v1/unlist` | Listing owner makes a revision private. |
+
+### Privacy-Preserving Crash Report & Play-Stats Backend (`tools/crash_server/`)
+- **Architecture:** Supabase PostgreSQL schema with Row-Level Security enabled and no public web API table exposure; clients submit via RPC (`submit_crash`) while authenticated readers inspect reports via hashed bearer tokens (`crash.readers`) through `eod --mcp`'s `crash_reports` and `play_stats` tools.
+- **Crash schema tables (`schema.sql`):** `crash.reports`, `crash.rate`, `crash.readers`, `crash.salt`
+- **Crash RPC functions:** `crash.admit`, `public.submit_crash`, `crash.check_reader`, `public.read_crashes`, `public.fetch_crash`, `public.delete_crashes`
+- **Opt-in play-stats tables (`play_stats.sql`):** `stats.days`, `stats.months`
+
+### Asset & Mod Authoring MCP Server (`tools/eod_mcp/`)
+- **Purpose:** Separate Python MCP server exposing the disc asset census, mip-0 texture previews, export manifests, mod packages, and background job queues.
+
+| Resource URI Template | Description | MIME Type |
+| :--- | :--- | :--- |
+| `eod://census/assets{?role,type,archive}` | Filtered census assets | `application/json` |
+| `eod://asset/{archive}/{member}` | One census record | `application/json` |
+| `eod://asset/{archive}/{member}/preview.png` | Mip-zero preview | `image/png` |
+| `eod://manifest/{run_id}` | Export manifest | `application/json` |
+| `eod://export/{run_id}/{path}` | Exported file | `application/octet-stream` |
+| `eod://project/{name}` | Project edits | `application/json` |
+| `eod://profile/{name}` | Profile description | `application/json` |
+| `eod://package/{path}` | Validated package manifest | `application/json` |
+| `eod://jobs/{job_id}` | Job state | `application/json` |
+| `eod://run/{run_id}/capture.png` | Capture | `image/png` |
+| `eod://run/{run_id}/game.log` | Game log (redacted) | `text/plain` |
+| `eod://run/{run_id}/meta.json` | Run meta | `application/json` |
+| `eod://docs/{name}` | Whitelisted docs | `text/markdown` |
 
 
 ---
@@ -2385,6 +3630,109 @@ Every slice: verify every transition (launch, start, pause/quit, finish, leave, 
 - Ready-up enforced? [Host may start with unready players after confirm prompt.]
 - Kick = session ban for that identity until lobby closes? [Yes.]
 - Show garage code by default or hidden (streamers)? [Shown, HIDE toggle.]
+
+
+---
+
+<!-- doc:engine/ONLINE_NETPLAY_AND_STREAMING repo:eod-recomp@ddb3be7d -->
+# Online Multiplayer, Mod Streaming, Online Skin Streaming & Joint Play
+
+Complete wire-level and architectural specification of `eod-recomp`'s online multiplayer stack: UDP transport (`kProtocol = 28` + Wave 3 `v3` opcodes), Garage Code relay & NAT traversal, Joint Play (2P split-screen online), Opus voice chat, hybrid P2P/HTTP mod streaming, and online Paint Shop skin/livery streaming.
+
+## 1. Transport, Garage Codes, NAT Traversal & Invite Links
+
+- **Outer UDP Framing (`src/netplay_wire.h`):**
+  - Magic `0x7D3E`, protocol version `kProtocol = 28`, big-endian serialization only (zero raw host structs on the wire), strict `1200`-byte MTU cap (`kMaxDatagramBytes = 1200`, 4-byte outer header: `magic u16 + kind u8 + from u8`).
+  - Large state packets (`K_GRID`, `K_BATTLE_STATE`, `K_EVENT_RESULTS`, `K_LOBBY`) automatically chunk within the 1200-byte MTU (`kMaxGridCarsPerPacket = 18`, `kMaxResultRowsPerPacket = 28`, `kMaxLobbyPlayersPerPacket = 11`).
+- **Internet Discovery & NAT Punch (`src/netplay_online_wire.h`, `src/netplay_online.{h,cpp}`, `tools/relay/`):**
+  - Pure header-only codecs (unit-tested in `tests/netplay_online_test.cpp`) for **Garage Codes**, SHA-1 rendezvous hashes, **STUN**, **BitTorrent UDP tracker (BEP 15)**, **NAT-PMP / PCP**, and **UPnP IGD**.
+  - Falls back seamlessly to the standalone C++ **Garage Code UDP Relay** (`tools/relay/main.cpp`, `relay_core.h`, `eod-garage-relay.service`) when symmetric NAT blocks direct punch.
+- **Clickable Discord / Chat Join Links (`src/join_link.{h,cpp}`, `tools/join_page/index.html`):**
+  - Shared as `https://catsandsoup.github.io/eod-mods/join/#CODE`, whose landing button launches `eod://join/CODE`.
+  - Registered via URI handler on Windows (`join_link::register_program()`, with single-instance handoff `join_link::hand_over`) and via `Info.plist` URL scheme on macOS.
+- **Host Authority, Succession & Referee (`src/netplay_referee.{h,cpp}`, `src/netplay_session.{h,cpp}`, `src/netplay_eve.{h,cpp}`):**
+  - Host drives authoritative standings (`K_STANDINGS`), multi-event **Online Eves** with voting (`K_EVENING`, `K_VOTE`), towed trailer chains (`K_TOWED`), and referee memory-word reconciliation (`K_REFEREE`, `kKept = 64`, `kWindow = 30`, `kPatience = 12`, with special page `255` syncing Soccer's ball pose/velocity/spin).
+  - If the host disconnects mid-Eve or mid-race, `K_SUCCESSION` migrates host ownership to another player with full standings and Eve points preserved.
+  - Late arrivals and wrecked/finished players spectate live (`K_LIVE`, `K_SPECTATE_SYNC`) with free/chase camera cycling before joining the next event.
+
+## 2. Complete Wire Opcode Dictionary (Non-Overlapping Ranges)
+
+### Range A: Base State-Sync Protocol (`src/netplay_wire.h`, `0x01..0x2F`)
+
+| Opcode(s) | Purpose |
+| :--- | :--- |
+| `K_JOIN`, `K_WELCOME`, `K_REFUSE`, `K_HEARTBEAT`, `K_LOBBY`, `K_START`, `K_TRACK`, `K_ROSTER`, `K_GO`, `K_END`, `K_LEAVE`, `K_KICK` | Session handshake, lobby state, track/roster lock, race start/end lifecycle |
+| `K_SNAP`, `K_GRID`, `K_GRID_ACK` | 32-byte distance- & budget-prioritized car snapshots (disposable) + event-scoped initial grid lock |
+| `K_BEACON`, `K_PUNCH`, `K_PROBE`, `K_PROBE_REPLY` | LAN discovery, UDP NAT hole-punching, friend-presence probes |
+| `K_VOICE` | 48 kHz Opus voice frame (`netplay::voice::Packet`, 19-byte header + up to 400-byte payload) |
+| `K_FINISH_STATE`, `K_FINISH_COUNTDOWN`, `K_EVENT_RESULTS`, `K_RESULT_CLOCK`, `K_STANDINGS` | Authoritative finish detection, result rows (laps & times), and live race order |
+| `K_IMPACT_STATE`, `K_DAMAGE_DETAIL`, `K_DAMAGE_DETAIL_ACK` | Post-contact rigid-body state and acknowledged detailed bone/panel damage feedback |
+| `K_BATTLE_STATE`, `K_BATTLE_RESPAWN`, `K_CHICKEN`, `K_CHICKEN_ACK` | Battle mode scores/respawns and ordered, acknowledged explosive chicken shot stream |
+| `K_MAP_REQUEST`, `K_MAP_CHUNK` | Legacy map chunk transfer |
+| `K_MUTATOR_CONFIG/ACK`, `K_MUTATOR_ROUND/ACK`, `K_MUTATOR_TRIGGER` | Synced Mutator Engine presets (Tips, Infection, DestructionWare, Fiesta Roulette) |
+| `K_SUCCESSION`, `K_CHAT`, `K_REFEREE`, `K_TOWED`, `K_EVENING`, `K_VOTE`, `K_LIVE` | Host migration, triple-sent deduplicated chat, referee sync, towed trailers, Online Eve series & voting, lobby live spectator feed |
+
+### Range B: Wave 3 Frozen Protocol (`src/netplay_protocol_v3.h`, `0x40..0x5B`, 28 opcodes)
+
+| Range | Opcodes | Subsystem |
+| :--- | :--- | :--- |
+| `0x40..0x47` | `K_MOD_MANIFEST`, `K_MOD_OFFER`, `K_MOD_REQUEST`, `K_MOD_CHUNK`, `K_MOD_STATUS`, `K_PRESET_SYNC`, `K_PRESET_ACK`, `K_CONTENT_FALLBACK` | Multi-kind mod & custom preset streaming with selective retransmit and crash-proof fallback |
+| `0x48..0x4C` | `K_IMPACT_BILATERAL`, `K_DAMAGE_SYNC`, `K_KILL_CREDIT`, `K_CHICKEN_RECONCILE`, `K_CAR_SWAP_SYNC` | Bilateral impact impulses, bone dent deltas (up to 64), kill credits, chicken reconciliation, car swaps |
+| `0x4D..0x53` | `K_TRAILER_STATE`, `K_CHAIN_STATE`, `K_ROLE_ASSIGN`, `K_MODE_OBJECTIVE`, `K_RACE_PROGRESS`, `K_FIESTA_MODIFIER`, `K_LIVE_TRAITS` | Trailer/chain spring tethers, asymmetric roles (Gauntlet/Detention/Capture/Wrangle), Fiesta modifiers |
+| `0x54..0x5B` | `K_LOBBY_V3`, `K_SPLIT_JOIN_P2`, `K_SPLIT_JOIN_P2_ACK`, `K_EVENT_PHASE`, `K_EVENT_PHASE_ACK`, `K_SCOREBOARD_V3`, `K_SPECTATE_SYNC`, `K_SESSION_ABORT` | v3 lobby, **Joint Play (2P split-screen online)**, lockstep event phases, scoreboard, spectate, clean abort |
+
+### Range C: Online Skin / Livery & Design Package Streaming (`0x60..0x67`)
+
+| Range | Opcodes | Header | Subsystem |
+| :--- | :--- | :--- | :--- |
+| `0x60..0x62` | `kOffer`, `kRequest`, `kChunkMessage` | `src/netplay_livery.h` | Live room baked-RGBA car skin streaming (seen in lobby & on track by all peers) |
+| `0x63..0x67` | `kRequest`, `kDelivery`, `kPackageRequest`, `kPackageChunk`, `kPackageDone` | `src/netplay_design_offer.h` | Explicit peer-to-peer Paint Shop `.eodlivery` design gifting / gallery revision sharing |
+
+## 3. Joint Play (Split-Screen + Online Multiplayer Together)
+
+- **Protocol (`K_SPLIT_JOIN_P2 = 0x55`, `K_SPLIT_JOIN_P2_ACK = 0x56`, `src/netplay_protocol_v3.h`):**
+  - A local console/PC guest running 2P split-screen joins an online lobby and registers a second local driver via `SplitJoinP2Packet` (28 bytes, `static_assert` ABI-locked: `p2_car_id` at offset `4`, `p2_name` at offset `8`).
+  - `netplay_wire.h` (`kProtocol = 26+`) supports **two active human car records per split-screen guest** inside the 32-byte distance-budgeted `K_SNAP` snapshots.
+  - Both local players share the guest's single network connection, lobby voice/chat session, and synced mod/skin cache, while maintaining independent local puppet exclusions (`netplay_puppet.h`), inputs, HUD viewports, and race standings (`K_STANDINGS` / `K_EVENT_RESULTS`).
+  - Split-screen Dare wins also credit all participating couch players simultaneously (`dist/release-v1.2.md`).
+
+## 4. Hybrid Mod & Map Streaming (`src/netplay_mod_stream.{h,cpp}`, `netplay_map_transfer.h`)
+
+When a host selects custom tracks, cars, gametypes, presets, or `.eodmod` packages (`TransferKind`: `Map=1`, `Car=2`, `Gametype=3`, `Preset=4`, `ModPackage=5`), guests automatically acquire missing assets before race start:
+
+1. **Manifest Broadcast (`K_MOD_MANIFEST = 0x40`):** Host announces up to `kMaxSessionAssets = 16` required assets by 64-char SHA-256 hash, size, and `TransferKind`.
+2. **Local Library Check (`PackageStore::has` / `eod::mods::Library`):** Guests check `library/<id>/<version>.ok` by exact SHA-256. Already-installed assets require zero download.
+3. **Hybrid HTTP Mirror First → P2P / Relay Fallback:**
+   - Published Workshop mods first attempt fast content-addressed HTTPS download from the `catsandsoup/eod-mods` mirrors (`eod-mods` releases / GitHub Pages / raw).
+   - If the mod host returns no data within `kFetchPatienceUs = 6 s`, or for unpublished local mods, the guest falls back to direct chunk streaming from the lobby host (`K_MOD_REQUEST = 0x42`, `K_MOD_CHUNK = 0x43`).
+4. **Windowed Selective Retransmit & Transport Caps (`netplay_map_transfer.h`):**
+   - `chunk_bytes = 1024`, `window_chunks = 32`, `window_blocks = 4` windows in flight, `kDefaultRequestPeriodUs = 150 ms`, `kDefaultStallTimeoutUs = 15 s`.
+   - Transport caps prevent relay saturation: **`16 MiB`** over UDP relay (`relay_transfer_limit`), **`64 MiB`** over direct P2P/LAN (`direct_transfer_limit`).
+5. **Verification & Clash-Safe Install:**
+   - Complete payloads are SHA-256 verified and validated (`MapValidatorFn` or `eod::mods::extract_package`) in `.mod_staging/` before atomic `.ok` commit; corrupt/missing assets trigger `K_CONTENT_FALLBACK = 0x47` (plain-English skip/fallback without crashing the lobby).
+   - Background `eod::mods::Worker` (`runtime/mods/mod_worker.h`) persists queued installs in `queue.json` with exponential backoff (`1, 2, 4, 8, 16 s` + jitter, up to 5 attempts) for transient I/O locks.
+
+## 5. Online Skin / Livery Streaming (`netplay_livery.h`, `paint_network_raster.h`, `netplay_design_offer.h`)
+
+Every player's custom Paint Shop livery is automatically visible to every other player in the lobby and on the track—**without ever sending editable layers, source PNGs, or local file paths**:
+
+1. **Baking & Custom Lossless Compression (`src/paint_network_raster.h`):**
+   - The sender bakes the car's Paint Shop layers into a flat RGBA texture (up to `dimension_limit = 8192`, auto-downscaled if needed to fit the transport budget: `16 MiB` relay / `64 MiB` direct P2P).
+   - Prefixed by 4 material-finish bytes + 1 codec tag (`header_bytes = 5`):
+     - `codec = 1`: Custom QOI-style lossless pixel stream using 1-byte opcodes: `0..63` = 64-slot running color cache (`(3r + 5g + 7b + 11a) & 63`), `64..127` = 2-bit/channel RGB delta, `128..191` = run-length repeat (`1..64` pixels), `192` = RGB literal, `193` = RGBA literal.
+     - `codec = 0`: Raw RGBA fallback if the compressed stream doesn't shrink.
+   - `paint_network_raster::decode(bytes, w, h, nullptr)` validates an entire compressed stream in-place without allocating decoded pixels.
+2. **Offer & Windowed Streaming (`src/netplay_livery.h`):**
+   - Sender computes a binding SHA-256 digest over `(vehicle, layout_hash, width, height, source_width, source_height, size, encoded_bytes)` and broadcasts `kOffer = 0x60`.
+   - Peers missing that hash request missing chunks in 8-chunk bitmask windows (`kRequest = 0x61`, `kWindow = 8`, `kChunk = 1024 B`, `kRetry = 250 ms`), receiving `kChunkMessage = 0x62`.
+   - Room memory budgets are strictly bounded (`kRoomEncodedBudget = 256 MiB`, `kRoomDecodedBudget = 1 GiB`). Once verified, the decoded RGBA uploads to a Plume texture and binds to the peer's vehicle slot via `InstanceAppearances::set(owner, livery_id)`.
+3. **Explicit Design Package Sharing (`src/netplay_design_offer.h`):**
+   - Separate from live skin display, players can explicitly gift editable `.eodlivery` packages or gallery revisions (`kRequest = 0x63`..`kPackageDone = 0x67`, up to `64 MiB`, `1024 B` chunks, 8-chunk window, 10-minute transfer lifetime, 16-item inbox cap). The receiver validates the full SHA-256 revision before importing into their Paint Library or fetching from `tools/native_gallery/`.
+
+## 6. Voice Chat (`src/netplay_voice.h`, `src/audio_lobby_mix.{h,cpp}`)
+
+- **Codec & Framing:** 48 kHz (`FrameSamples = 960`, 20 ms cadence independent of simulation ticks), Opus payloads up to `400 B` + `19 B` header (`MaxPacketBytes = 419 B`).
+- **Scaling & Mixing:** Supports up to `MaxPeers = 128` (`kMaxCars`) via a `16`-slot active `DecoderPoolSize`, 16-frame jitter buffer (`StartupFrames = 3`), packet-loss concealment (`Playback::Concealed`), per-peer mute/deafen, and `StereoMixer` auto-ducking of game audio while teammates speak.
 
 
 ---
@@ -4534,6 +5882,70 @@ The native room, vehicle shape, engine detail and combined trim atlas remain vis
 
 ---
 
+<!-- doc:engine/PS2_VS_PLUME_ARCHITECTURE repo:eod-recomp@ddb3be7d -->
+# PS2 Hardware Pipeline vs Native Plume Classic (`main`) vs PBR Plume (`pbr-layer2a`)
+
+Complete side-by-side architectural reference comparing the original PlayStation 2 `SLUS_209.10` rendering & runtime stack, the shipped **Native Plume Classic** renderer on `eod-recomp` (`main`), and the next-gen **PBR/HDR/Shadows Plume** renderer on `eod-recomp-shadows` (`pbr-layer2a`).
+
+## 1. Three-Tier Architecture Comparison
+
+| Subsystem | Legacy PS2 Recomp Scaffolding (`runtime/gs/`, `runtime/vu/`, `gen/`) | Native Plume Classic (`eod-recomp` `main`) | PBR / Shadows Plume (`eod-recomp-shadows` `pbr-layer2a`) |
+| :--- | :--- | :--- | :--- |
+| **Game Logic & Math** | Statically lifted MIPS R5900 C (`gen/rec_*.c`, 13,890 functions) | Incrementally replaced by 34+ portable C++20 `src/decomp_*` modules verified bit-exact via `EOD_DIFF=1` | Same C++20 core + expanded EE-to-renderer telemetry hooks (`live_link.cpp`, `mutator_native_bridge.cpp`) |
+| **Scene Submission** | EE builds DMA chains → VIF1 UNPACK → VU1 microprograms (`0x2E0`, `0x318`, etc.) → GIF PATH1/2/3 → GS | **`scene_tap` → `native_feed` → `native_renderer` → `plume_scene` → `plume_device`**; `dma_batch_ref` bypasses VIF1/VU1 for native batches & track leaves (`EOD_DMA_BATCH_SKIP`, `EOD_DMA_WORLD_SKIP`) | Compile-time non-defaulted **`RenderPassTag` (`PASS_TRACK`..`PASS_HUD`, 9 explicit passes)** eliminating heuristic pass detection; pre-VU1/GS delivery boundary spec |
+| **GPU Backend** | Software GS / Vulkan GS / D3D11 GS packet replay (`runtime/gs/`) | **Plume** (`plume_vulkan.cpp` / D3D12 / Metal via MoltenVK), native resolution up to 5K, zero letterboxing | Plume HDR render graph (True HDR target, AgX tonemapping, 5-mip Karis bloom, Reprojection TAA) |
+| **Vertex & Mesh Format** | Quantized PS2 VIF strips, VU1 qword buffers, per-chunk draws | 28-byte `native::scene::Vertex` (`pos[3], uv[2], int8 n[4], uint8 c[4]`), cached decoded batches (`vif_mesh.cpp`), `draw_batcher.h` (`<600` draws/frame budget) | Same 28-byte geometry + GPU-instanced 3D grass (1M blades), volumetric dust/smoke particles, planned 3D prop/foliage replacements |
+| **Visibility & Culling** | PS2 cell culling, PVS splits, aggressive LOD drop-offs, distance fog & pop-in | Full-world resident VRAM, far-clip full detail, SIMD NEON/SSE2 frustum culling (`world_visibility.h`), native draw-distance override (`hle_draw_distance.cpp`, `native_lod.cpp`) | Full-world visibility + shadow-caster culling (`phase4c_culling_shadows_textures_test.cpp`) |
+| **Lighting & Shadows** | Baked PS2 vertex colors + dark blob/projected shadow volumes (`PASS_SHADOW`) | Classic retail lighting look (`native_shaders.hlsl`) with optional sun cascades (`sun_cascades.h`) and clean shadows/flares (`native_shadows_flares.cpp`) | **Decoupled GI + 2048² 2-Cascade Sun CSM** (`kNearRadius=24m`, `kFarRadius=156m`) + **4-Tower Night Stadium Atlas** (`kNightTowerRadius=38m`) + **512² Sky-Vis AO** + **4K CC0 HDRI IBL** |
+| **Materials & Textures** | 4/8-bit CLUT VRAM paging, `TEX0` register uploads | Full-resolution resident RGBA8 textures (`native_texture_upload.cpp`, `native_material_state.cpp`), live Paint Shop liveries (`livery_id`), 4K/8K mod texture support | **Hardware BC7 (`EODHTX2`, 4× smaller)** rolled out across all 14 tracks & 37 vehicles (`99e34e8`), 8-step `PASS_TRACK` POM, roughness-aware SSR, dual-lobe vehicle clearcoat |
+| **HUD, Menus & UI** | Retail 2D GS sprites & legacy PS2 menus | **Unified Play Hub** (`runtime/ui/`, Dear ImGui + custom crisp UI), complete legacy menu elimination, widescreen HUD edge anchoring (`hle_hud.cpp`), live FOV scaling without HUD shift | Same Unified UI + **strict zero-diff `PASS_HUD` bypass** (2D HUD/menus never touched by HDR bloom, haze, or TAA) |
+| **Audio & Input** | IOP `padman` libpad 4.x + SPU2 ADPCM (`runtime/iop/`) | SDL3 native input (Xbox, DualShock, DualSense, keyboard/mouse), custom soundtrack (MP3/AAC/FLAC/WAV), 48 kHz Opus online voice mixer, NASCAR ESFX audio hooks | Identical audio/input stack |
+
+## 2. How Native Plume Classic Intercepts & Replaces the PS2 Pipeline (`main`)
+
+Documented directly from `runtime/render/native_renderer.h` and `runtime/render/scene_tap.h`:
+
+### Three-Thread Execution Handoff (Transitional Path)
+1. **EE Thread (`src/render_queue.cpp`, `src/native_world.cpp`):**
+   - `RenderQueueBeginFrame` (`0x34C9C0`) calls `scene_tap::begin_view()` and `native::ee_frame_begin()`, capturing camera rotation (`0x3E57A8`), position (`0x3E57CC`), viewport (`0x4D7C20..2C`), `near_z`/`far_z` (`0x4D7C10`/`14`), `fov_scale` (`0x4D7C1C`), and `aspect` (`0x3DD658`).
+   - As draw-queue flush (`0x34AF98`) iterates records, `scene_tap::object()` records each object's `batch`, `matrix_packet`, `material_packet`, `texture_key`, `layer` (0..9), 3×4 model matrix, `colour_a`/`colour_b`, light vector, and `livery_id`.
+   - `native::ee_object()` decodes each batch mesh once (cached by guest address and content hash) and tags the reserved DMA packet (`ee_packet_reserved`).
+2. **VIF1 / DMAC Bypass (`runtime/hw/hw.cpp` → `native::dma_batch_ref`):**
+   - When the DMAC encounters a `REF` tag belonging to a bypassed draw-queue batch or track world leaf, `native::dma_batch_ref(tag, addr, qwc)` starts the native Plume draw directly and returns `true`, **skipping VIF UNPACK parsing and VU1 microprogram execution completely**.
+3. **GS / Plume Render Thread (`runtime/render/plume_scene.cpp`, `plume_device.cpp`):**
+   - Drops shadowed legacy PATH1 primitives while preserving register state, aligns viewport clears (`SceneClearTarget`: `ColorAndDepth`, `Depth`, `Bootstrap`, `RectColorDepth`, `RectDepth`, `ViewDepth`), and submits batched Plume draw calls directly into the native swapchain/depth targets.
+   - `plume_budget.h` caps shadow target scaling (`compute_shadow_target_extent`) to avoid subpixel drift or wasted multi-million-pixel blur passes at 4K–5K.
+
+### World Visibility (`runtime/render/world_visibility.h`)
+- Implements SIMD-accelerated (`ARM NEON` on Apple Silicon, `SSE2` on x86-64) frustum culling matching PS2 VU FMAC saturation semantics (`ee_fspecial` / `ee_fclamp` / `fmul_ps2` / `fadd_ps2`) so bit-exact parity is preserved while eliminating legacy PVS/cell pop-in.
+
+## 3. Explicit `RenderPassTag` & PBR Render Graph (`pbr-layer2a`)
+
+On `eod-recomp-shadows`, `native::ee_object(uint32_t batch, RenderPassTag pass_tag)` enforces a **compile-time non-defaulted pass contract** (plus `ee_set_submit_pass_override` for callers like `SkyDraw`):
+
+| `RenderPassTag` | Value | Source Producer | PBR Pipeline Treatment |
+| :--- | :---: | :--- | :--- |
+| `PASS_TRACK` | `0` | `src/native_world.cpp` | CC0 photogrammetry BC7 PBR, 8-step Parallax Occlusion Mapping (POM), dual-octave micro-detail, grazing rut roughness, CSM + 4-tower shadows |
+| `PASS_VEHICLE` | `1` | `src/render_queue.cpp` | UV-safe delighting, roughness-aware SSR, dual-lobe clearcoat, live denting, per-instance Paint Shop liveries |
+| `PASS_PROP` | `2` | `src/render_queue.cpp` | Dynamic/breakable props, barriers, hay bales with PBR shading & shadow casting |
+| `PASS_WATER` | `3` | `WaterDraw` (`0x325728`, `src/native_world.cpp`) | Animated reflective water surface |
+| `PASS_SKY` | `4` | `src/native_world.cpp` | Option 1 4K CC0 HDRI sky dome + horizon alignment |
+| `PASS_SHADOW` | `5` | Legacy PS2 shadow volume | **Suppressed** when Plume GI + real-time CSM/4-tower shadows are active (`suppressed_ps2_shadows` telemetry counter) |
+| `PASS_PARTICLE` | `6` | `src/native_effects_imm.cpp` | Volumetric lit dust/smoke (daytime backlit + night floodlight/fire illumination); slated for zero-PS2-sprite EE-bus replacement |
+| `PASS_FLARE` | `7` | `src/native_shadows_flares.cpp` | HDR stadium, sun, and vehicle light flares feeding 5-mip Karis bloom |
+| `PASS_HUD` | `8` | `src/native_effects_imm.cpp` | Strict bit-exact SDR bypass after AgX tonemapping (zero bloom/haze/TAA bleed) |
+
+### Shadow & GI Geometry Parameters (`eod-recomp-shadows/runtime/render/sun_cascades.h`)
+- **Directional Sun CSM:** `kResolution = 2048`, Near cascade `24.0 m` (blend `18–24 m`), Far cascade `156.0 m` (fade `122–152 m`).
+- **Night Stadium Floodlight Atlas:** Up to `kMaxNightTowers = 4` towers per track, `kNightTowerRadius = 38.0 m`, `kNightTowerHalfDepth = 115.0 m`.
+- **Sky-Visibility Ambient Occlusion:** `kSkyVisResolution = 512`, `kSkyVisRadius = 120.0 m` (`+75 m` above / `-45 m` below).
+- **Live QA & Telemetry (`ShadowLabStats`):** Tracks `debug_mode` (`0=Final PBR+GI`, `1=Cascade/AO`, `2=Indirect GI`, `3=Stock PS2 A/B`, `4=Normals`, `5=Roughness`, `6=Metallic`, `7=Specular`), `pbr_frames`, `revert_frames` (must stay `0`), per-pass draw counts, and `suppressed_ps2_shadows`.
+
+For the deep adversarial audit of remaining pre-VU1/GS delivery boundary work (`H1–H16` heuristics, zero-PS2-sprite FX bus, and `G1–G10` acceptance gates), see [Wreckfest 2 Deep Audit & Plan](../remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN.md).
+
+
+---
+
 <!-- doc:engine/RELEASE_HISTORY repo:eod-recomp@ddb3be7d -->
 # Shipped Release History (`eod-recomp`)
 
@@ -5865,6 +7277,73 @@ Converting: unpack the whole NASCAR disc except DATA/VIDEO. Without DATA/TRACKS*
 
 ---
 
+<!-- doc:modding/NASCAR_PIPELINE_COMPLETE repo:eod-recomp@ddb3be7d -->
+# NASCAR: Dirt to Daytona Conversion & Runtime Engine
+
+Complete end-to-end documentation of the native C++20 conversion pipeline and runtime HLE hooks that bring **32 NASCAR: Dirt to Daytona tracks** and **5 full vehicle series** (Cup, Trucks, Modifieds, Hobby Stocks/Dirt, Pace Car) into *Test Drive: Eve of Destruction* as standard `.eodmod` Workshop packages.
+
+## 1. Architectural Overview (Shared Monster Games Engine Lineage)
+
+*NASCAR: Dirt to Daytona* (PS2) was built by Monster Games on an earlier generation of the exact same `0TSR` archive / `GRAF` / `MODL` / `VALT` / `ILIN` / `SCOL` engine as *Test Drive: Eve of Destruction*.
+
+Rather than shipping copyrighted assets in the game binary, `eod-recomp` implements a two-part architecture:
+1. **Offline C++20 Converter (`src/cooker/nascar_track.{h,cpp}`, `src/cooker/nascar_car.{h,cpp}`):** Reads NASCAR `0TSR` v2 archives once to produce clean, standalone `.eodmod` packages (`catsandsoup/eod-mods`, 32 tracks + 5 vehicle packs). The runtime game only ever sees finished `.eodmod` files.
+2. **Runtime HLE Extensions (`src/hle_nascar_class.{h,cpp}`, `src/hle_nascar_wheels.cpp`, `src/hle_nascar_audio.{h,cpp}`, `src/mod_tracks.{h,cpp}`, `src/mod_cars.{h,cpp}`):** Lift retail PS2 limits (4 vehicle classes, 10 paints/chassis, 8 wheel classes, fixed EOD engine audio) so NASCAR cars and tracks run seamlessly in Solo, Split-Screen, Career, and 128-car Online lobbies.
+
+## 2. NASCAR Track Conversion Pipeline (`src/cooker/nascar_track.{h,cpp}`)
+
+### Inputs (`TrackConvertInput`)
+- **`source`:** Raw NASCAR `0TSR` v2 `.TRK` archive (`read_source_archive` unpacks `SourceMember{name, fourcc, version, data}`).
+- **`tracks.val` (`source_track_names`):** Maps each NASCAR track row into `SourceTrackName{slug, disc_stem, mod_stem, name, longname, place}`. Every `mod_stem` is prefixed (e.g., `NTALLADE`, `<= 8` chars) so it never collides with retail EOD track stems.
+- **`donor` (`WELCH.TRK`):** Supplies shared EOD-specific tables that *Dirt to Daytona* has no equivalent for.
+- **`recorded_lap` (`GHOSTCAR.RES` `<track>.gcf`):** Converted into the EOD `ILIN` racing line that AI drivers follow cleanly around banked ovals and road courses.
+- **`find_texture` callback:** Resolves shared cross-archive textures elsewhere on the source disc (`borrowed_textures` / `blank_textures` tracked in `TrackConvertReport`).
+
+### Conversion & Verification (`TrackConvertReport`)
+- Upgrades `0TSR` v2 → EOD `0TSR` v6 archive, translating `GRAF` leaves, static geometry, display objects, night-only objects, LODs, markers, textures, `SCOL` ground triangles, `SOBL` solids & gate solids, and `ILIN` spline nodes.
+- Re-centers track bounds (`shift[2]`, `extent[4]`) and automatically detects flat infield arena circles (`arena[3]` = center x, z, radius) and Red Rover field dimensions (`rover[2]` = length, width) so **every EOD demolition/party mode** (Demo Derby, Battle, Red Rover, Tips, Infection, DestructionWare, Fiesta Roulette) works on NASCAR tracks!
+- Extracts `IMAG` (`512×512`, 256-color) menu artwork into RGB PNGs (`menu_picture_png`) for the Unified UI track selector and Workshop tiles.
+
+## 3. NASCAR Vehicle Conversion Pipeline (`src/cooker/nascar_car.{h,cpp}`)
+
+Converts each NASCAR series in parallel (`ParallelFor`) into a self-contained `CarPack` (`.eodmod` of `Kind::Car`) read at runtime by `src/mod_cars.{h,cpp}`:
+
+| Package Path | Format / Contents | Runtime Usage |
+| :--- | :--- | :--- |
+| `DATA/CAR/<CHASSIS>.CAR` | One converted EOD `.CAR` archive per chassis body | Loaded on demand by vehicle slot / `eod_cooker` |
+| `DATA/RES/N?.RES` | Shared series resident resource archive | Kept in memory during races for wheels, sounds, and roster metadata |
+| `mod_cars.val` | Series definition, per-track gear ratios, bodies, and driver entries | Parsed by `src/mod_cars.cpp` + `VehicleClassRegistry` |
+| `<number>.tm0` / `.tex` | Full-resolution and half-resolution driver paint liveries | Loaded on demand per selected driver number |
+| `<number>.pic` | Menu portrait (`"PIC8"`, `uint16 w, h`, 256 RGBA palette + indexed pixels) | Displayed in Unified UI & Online car pickers |
+| `n*.mod` / `.tex` / `.val` | Series-specific wheel models, textures, and suspension parameters | Resolved by `hle_nascar_wheels.cpp` |
+| `ns*.ens` / `.sfx` | NASCAR ESFX multi-gear engine sound profiles & SPU2 samples | Driven by `hle_nascar_audio.cpp` |
+
+## 4. Runtime HLE Hooks & Unbounded Registries
+
+### A. Unbounded Class 4 & Livery/Wheel Registry (`src/hle_nascar_class.{h,cpp}`)
+- Retail `SLUS_209.10` hardcoded 4 classes (`0 = Compact`, `1 = Midsize`, `2 = Muscle`, `3 = Special`), max 10 paints per chassis, and 8 wheel classes.
+- `eod::nascar::VehicleClassRegistry` registers standalone **NASCAR Class 4** (plus arbitrary custom mod classes), unbounded driver liveries per chassis, and custom wheel prefixes (`cup`, `truck`, `modified`, `dirt`, `pace`, plus mod-defined prefixes).
+- Verified by `ctest` targets `NascarClass4` (`tools/tests/nascar_class_test.cpp`).
+
+### B. Fast/Blurred Wheel Mesh Substitution (`src/hle_nascar_wheels.cpp`)
+- Wraps `0x0034CEF0` (specifically checking return address `$ra == 0x0021F6DC` for the second/fast wheel handle load) and `0x00220788` (wheel LOD submit).
+- Looks up the corresponding fast/spinning wheel mesh in `VehicleClassRegistry::resolve_fast_wheel_mesh`, verifies resident existence via native `0x001326F8` (saving/restoring full `EEState`), and transparently falls back to the slow mesh if absent—zero extra draw calls or depth hacks, and native retail classes remain 100% untouched.
+- Verified by `ctest` target `NascarWheelHook` (`tools/tests/nascar_wheel_hook_test.cpp`).
+
+### C. Multi-Gear ESFX Engine Audio & Track-Class Transmissions (`src/hle_nascar_audio.{h,cpp}`, `src/nascar_engine_audio.h`)
+- Hooks `SLUS_209.10` engine audio & transmission addresses (`0x0023C400`, `0x0023C8D0`, `0x00186DC8`).
+- Dynamically selects a `GarTransmissionPreset` (up to 6 gears + rear-end final drive ratio) across 5 `TrackClass` profiles (`ShortDirt`, `ShortAsphalt`, `RoadCourse`, `Speedway`, `Superspeedway`), pairing piecewise quadratic `EngineTorqueCurve` (`a/b/c_hi`, `a/b/c_lo`, `drag_k`, `rev_start`, `rev_slope`, `split_rpm`) with `GearShiftEntry` upshift/downshift RPM thresholds and `NascarEngineVoiceState` multi-sample ESFX playback.
+- Verified by `ctest` target `NascarAudioGear` (`tools/tests/nascar_audio_gear_test.cpp`).
+
+## 5. Related Specs & Published Catalog
+
+- [NASCAR Track Mods Spec](NASCAR_TRACK_MODS_SPEC.md)
+- [NASCAR Car Mods Spec](NASCAR_CAR_MODS_SPEC.md)
+- [Published Workshop Mod Catalog](WORKSHOP_CATALOG.md) (all 32 NASCAR tracks + 5 car packs hosted on `catsandsoup/eod-mods`)
+
+
+---
+
 <!-- doc:modding/NASCAR_TRACK_MODS_SPEC repo:eod-recomp@ddb3be7d -->
 # NASCAR: Dirt to Daytona tracks as EOD track mods — scope (2026-12-23)
 
@@ -6063,6 +7542,168 @@ Applies when: a converter changes (`src/cooker/nascar_track.cpp`, `nascar_car.cp
 - GitHub Pages: 1 GB site, 100 GB a month (soft). Release downloads carry the load. When `files/` passes about 700 MB, delete old versions from `files/` and set them withdrawn; keep them in the release.
 - Never paid (owner-set 2026-12-24): 100% free, always. No paid plan, no card, no trial, no metered service, no Git LFS (it is metered); standard GitHub-hosted runners in the public repository only. Never upgrade the Oracle account from Always Free. If a free limit is reached, stop and tell the owner. Oracle runs only the lobby relay (`EOD_RELAY_ENDPOINT` in `CMakeLists.txt`), never mod files.
 - Client: `src/workshop_service.cpp` (`kCatalogs`, `fetch_package`). Lobby guests take the host's exact package from here first, else from the host (`GuestModStreamer::poll_fetch`).
+
+
+---
+
+<!-- doc:modding/TOOLS_AND_SCRIPTS repo:eod-recomp@ddb3be7d -->
+# Complete Tools, Scripts, Services & Add-Ons Catalog
+
+Exhaustive inventory of every standalone application, backend service, Blender add-on, recompiler script, asset converter, PBR packer, and test script across `eod-recomp` (`main`) and `eod-recomp-shadows` (`pbr-layer2a`).
+
+## 1. Root-Level Extraction & Binary FBX Tools
+
+| Script | Purpose |
+| :--- | :--- |
+| `blender_build_fbx.py` | blender_build_fbx.py - combine an extract_all.py output folder into ONE FBX, sorted into layers. |
+| `extract_all.py` | extract_all.py - one-shot "extract everything" for a Test Drive: Eve of Destruction .TRK. |
+| `extract_layers.py` | extract_layers.py - export only the layers / categories you pick from a Test Drive: Eve of Destruction .TRK. |
+| `fbx_inspect.py` | fbx_inspect.py - independent binary-FBX reader/validator (separate code path from fbx_writer.py). |
+| `fbx_writer.py` | fbx_writer.py - minimal, dependency-free binary FBX 7.4 writer (meshes, UV sets, materials, textures). |
+
+## 2. Standalone Services, Editors, MCP Servers & Add-Ons (19 packages)
+
+| Package | Files | Role |
+| :--- | ---: | :--- |
+| `tools/crash_server/` | 2 | Supabase PostgreSQL crash report & opt-in play-stats telemetry schema (`schema.sql`, `play_stats.sql`) queried via `eod --mcp`. |
+| `tools/creation_kit/` | 2 | Creation Kit CMake integration & protected-state helpers. |
+| `tools/editor/` | 58 | Native C++ World Editor standalone project (`CMakeLists.txt`, `src/`, `tests/`). |
+| `tools/editor_macos/` | 11 | Native macOS Swift Package (`Package.swift`) for the World Editor shell. |
+| `tools/eod_blender_addon/` | 3 | **EOD World Studio Bridge** — Blender 4.2+ two-way `.TRK` / `.eodworld` / `.CAR` import-export add-on (`blender_manifest.toml`, `eod_bridge.py`). |
+| `tools/eod_mcp/` | 8 | Standalone Python Asset & Mod Authoring MCP server (`eod://census/assets`, previews, manifests, packages, job runner). |
+| `tools/formats/` | 10 | Retail binary format parsers and `VALT` schema database (`imag`, `ilin`, `lang`, `layt`, `setu`, `valt_schema`, `valt_schema_rules`). |
+| `tools/input_test/` | 6 | DualShock 2 / keyboard / memory-card / pad RPC automated test harnesses. |
+| `tools/join_page/` | 1 | Static web redirect page (`index.html`) powering clickable Discord/chat Garage Code invite links. |
+| `tools/kit_service/` | 14 | Local HTTP/worker job & caching backend service for Creation Kit asset indexing and previews. |
+| `tools/macos/` | 6 | macOS `.app` bundle builder (`Info.plist.in`, `bundle.py`, Python kit bridge). |
+| `tools/native_gallery/` | 6 | Standalone C++20 community **Livery Gallery HTTP service** (`eod_gallery_service`) with creator tokens & `.eodlivery` packages. |
+| `tools/native_kit/` | 18 | Native C++20 Creation Kit library & CLI (`eod_kit_cli`, `eodmap_compiler`, `asset_library`, `scatter_brush`, `gizmo_geometry`, `navigation_checks`). |
+| `tools/relay/` | 3 | Standalone C++ **Garage Code Multiplayer Relay Server** (`main.cpp`, `relay_core.h`, `eod-garage-relay.service` systemd unit). |
+| `tools/setup/` | 3 | Legacy standalone setup helper (`eodsetup.cpp`, superseded by Unified Play Hub). |
+| `tools/shaderc/` | 1 | Offline HLSL/SPIR-V shader compiler wrapper (`shaderc.cpp`). |
+| `tools/tests/` | 109 | C++ unit and regression test sources for Plume, decomp modules, HUD, NASCAR hooks, and mods. |
+| `tools/windows-smoke/` | 4 | PowerShell & Python Windows release package smoke-test harness. |
+| `tools/world_editor/` | 82 | Frozen PySide6/Qt 6 World Editor & Car Studio (superseded by in-engine C++20 editor per `CPP20_ARCHITECTURE_SPEC.md`). |
+
+## 3. PBR & Graphics Remaster Tools (`eod-recomp-shadows/tools/` — 9 branch-specific tools)
+
+| Tool | Purpose |
+| :--- | :--- |
+| `tools/build_hdri_pack.py` | Compile tools/hdri_prefilter.cpp and bake all visually matched per-track .hibl HDRI packs. |
+| `tools/classify_asset_remaster_manifest.py` | Deterministic full-game texture classification manifest generator for EOD Recomp. |
+| `tools/fetch_pbr.py` | Fetch CC0 Photogrammetry PBR Material Scans from Poly Haven & ambientCG via curl. |
+| `tools/hdri_prefilter.cpp` | Multi-threaded C++20 Offline HDRI Prefilter & Grading Tool (Zero External Dependencies) |
+| `tools/pbr_all_tracks_manifest.json` | Vertical-slice PBR material binding manifest JSON |
+| `tools/pbr_audit.py` | Phase 1 PBR Vertical-Slice Audit Tool (Layer 2A). |
+| `tools/pbr_pack.py` | Phase 2 PBR Vertical-Slice & Anoka Pilot Packer using Real CC0 Photogrammetry Scans + Toksvig HTX. |
+| `tools/pbr_pack_fast.cpp` | tools/pbr_pack_fast.cpp - Fast C++20 Layer 2A PBR Generator, Validator & Toksvig HTX Packer. |
+| `tools/pbr_vertical_slice_manifest.json` | Vertical-slice PBR material binding manifest JSON |
+
+## 4. Core Scripts & CLI Utilities (`eod-recomp/tools/` — 101 scripts)
+
+| Script | Purpose |
+| :--- | :--- |
+| `tools/analyze.py` | Function discovery for the EE executable. |
+| `tools/analyze_battle_trace.py` | Summarize sampled EOD_BATTLE_TRACE output; not a gameplay acceptance oracle. |
+| `tools/asset_registry.py` | Census of every archive and member on a retail disc (assetId contract v1). |
+| `tools/audio.py` | Audio and speech tool for Test Drive: Eve of Destruction. |
+| `tools/battle_test_inputs.py` | Adapt the Battle smoke journey to a native map and a longer chase test. |
+| `tools/benchmark_world_assets.py` | Time real World Editor track loads with isolated asset caches. |
+| `tools/build_career_specials.py` | Career dealer stock for the special vehicles (docs/CAREER_UNLOCKS.md, "Special vehicles"). |
+| `tools/build_gameplay_mod.py` | Build opt-in Battle catalogs and selected native dynamic-barrier overlays. |
+| `tools/build_integrated_profile.py` | Compose accepted Phantom/Battle/Cup content against retail, with explicit ID migration. |
+| `tools/build_mod_profiles.py` | Compose Phantom and Battle overlays without losing either COMMON.RES change. |
+| `tools/build_modding_app.py` | Package a separate development Creation Kit; never build or deploy the game. |
+| `tools/build_modern_vk_shaders.py` | Compiles runtime/gs/vulkan/modern_vk.hlsl (the modern renderer's Vulkan |
+| `tools/build_native_shaders.py` | Compiles runtime/render/native_shaders.hlsl (the native renderer's shaders) to SPIR-V: |
+| `tools/build_remaster_shaders.py` | Compiles runtime/remaster/shaders/remaster_pbr.hlsl to SPIR-V: |
+| `tools/build_renderer_grid_fixture.py` | Generate a local performance fixture from an extracted EOD disc. |
+| `tools/build_shaders.py` | Compiles runtime/gs/d3d11/gs_shaders.hlsl to gs_shaders.inc (DXBC byte |
+| `tools/build_vk_shaders.py` | Compiles runtime/gs/vulkan/gs_shaders_vk.hlsl to SPIR-V for the Vulkan GS |
+| `tools/career_content_check.py` | Career dealer content check (docs/CAREER_UNLOCKS.md). |
+| `tools/contact_sheet.py` | tools/contact_sheet.py <dir> <first_frame> [n] [cols] -- half-size contact sheet of frame_*.png or .ppm (macOS: sips makes the PNG) |
+| `tools/convert_ppm_to_png.py` | Repository utility script |
+| `tools/create_custom_car.py` | Build and package the custom car 'PHANTOM' for Test Drive: Eve of Destruction. |
+| `tools/decomp_scaffold.py` | Fast decompilation scaffold & dossier generator for EOD-Recomp. |
+| `tools/dent_preview.py` | Offline damage preview: deform a car's LOD the way TDEOD's VU1 program does |
+| `tools/ee_dis.py` | Annotated disassembler for SLUS_209.10. |
+| `tools/elf.py` | Minimal ELF32 loader for the PS2 executable. |
+| `tools/embed_paint_ui_assets.py` | Embed the authored Paint Shop surface PNGs for the single-executable build. |
+| `tools/ensure_phantom_mod.py` | First-run Phantom modded car auto-generator (zero copyrighted disc assets in release). |
+| `tools/eod_mod_gui.py` | EOD Recomp - Modding Suite and Vehicle Creator GUI. |
+| `tools/extract_movie_bits_reference.py` | Extract a local generated reference for tests. Never distribute the output. |
+| `tools/extract_native_weapon_reference.py` | Extract native weapon routines from locally generated code; never ship output. |
+| `tools/func_census.py` | Guest function census: live mode-slice runs and the static cross-reference. |
+| `tools/gen_decomp_map.py` | Generate an interactive browser-viewable FULL-GAME engine decompilation progression map. |
+| `tools/gen_inputs.py` | Fingerprint of every input that decides the contents of gen/. |
+| `tools/irx.py` | Disassembler for IOP modules (.irx), with import names. |
+| `tools/kit_prototype_data.py` | Extracts the real disc names and values used by docs/design/kit-prototype.html. |
+| `tools/make_dmg.sh` | Personal local packaging only; this script never uploads anything. |
+| `tools/material_runtime.py` | Builds the native renderer's material table (stage R6, docs/NATIVE_RENDERER.md "Stage R6"): |
+| `tools/mod_install.py` | EOD Creation Kit development profiles (docs/CREATION_KIT_TEXTURE_CONTRACTS.md section 6). |
+| `tools/mod_package.py` | EOD mod packages (docs/CREATION_KIT_TEXTURE_CONTRACTS.md section 5). |
+| `tools/mod_package_v2.py` | Schema v2 (.eodmod) content-addressed mod package format and stack composer. |
+| `tools/modding_backend.py` | Native retail asset/project backend shared by editor clients. JSON in, JSON out. |
+| `tools/modern_guardrails.py` | R6 Modern look guardrails (docs/MODERN_LOOK_GUARDRAILS.md), numbers only. |
+| `tools/modl.py` | MODL (3D Model v9) parser and manipulator for Test Drive: Eve of Destruction. |
+| `tools/netplay_compare.py` | Strict ordered diagnostic comparison; no field masking or float tolerance. |
+| `tools/netplay_content_manifest.py` | Build a location-independent compatibility manifest for effective TDEOD data. |
+| `tools/netplay_verify_invariants.py` | Directive 1 (w3-verify): Deterministic kinematic invariant checker for EOD netplay CSV traces. |
+| `tools/p3_compare.py` | P3 Classic parity: live Plume frames vs the offline GS replay of the same frames (numbers only). |
+| `tools/p3_hardware_compare.py` | Score manually synchronized PS2 and native Classic frames. See docs/SCENE_CAPTURE.md. |
+| `tools/p3_run.sh` | P3 gate run (docs/NATIVE_RENDERER.md "Stage R5"): one headless, muted race with |
+| `tools/package_creation_kit_release.py` | Package the development Kit and an isolated runtime without disc/project data. |
+| `tools/package_macos_world_editor.py` | Build a relocatable macOS World Editor app with its native game and tools. |
+| `tools/package_windows_release.py` | Assemble and verify a standalone Windows x64 release bundle for EOD Remaster + World Editor. |
+| `tools/padscript.py` | Builds an EOD_PAD_SCRIPT value from button presses. |
+| `tools/paint_shop_atlas_compare.mm` | Offline exact-pixel checker for the approved 1920x1080 atlas. macOS ImageIO |
+| `tools/paint_shop_pixel_check.py` | Offline measurement aid for 1920x1080 mockups and headless captures. |
+| `tools/publish_release.sh` | Build a public macOS release from a committed revision on origin/main. |
+| `tools/r7_audit.py` | Fail the R7 runtime gate on a nonzero or missing shutdown summary. |
+| `tools/recomp.py` | Static recompiler: MIPS R5900 (PS2 EE) machine code -> C. |
+| `tools/rst0.py` | 0TSR archive container unpacker and repacker for Test Drive: Eve of Destruction (PS2 / Xbox). |
+| `tools/run_diff_suite.py` | One-command multi-scene headless EOD_DIFF + EOD_HEAP_CHECK verification runner. |
+| `tools/run_online_e2e_suite.py` | Sequential low-CPU master E2E verification suite for ALL online functions. |
+| `tools/scenario.py` | Run a named game scenario headless and summarise it: one command per test situation. |
+| `tools/scene_capture.py` | Read an EOD_SCENE_CAPTURE recording (runtime/vu/scene_capture.cpp). |
+| `tools/scene_view.py` | Test viewer for the decoded-batch emitter (EOD_SCENE_EMIT, docs/SCENE_CAPTURE.md). |
+| `tools/sky_export.py` | Native track sky tile-set export, panorama preview, reimport and test artwork. |
+| `tools/test_2p_race.sh` | tools/test_2p_race.sh <disc folder> [outdir] |
+| `tools/test_app_vulkan.sh` | Verify a relocated personal app draws on the GPU with nothing else installed. |
+| `tools/test_battle.sh` | Reproducible scripted-input evidence, not a substitute for hands-on acceptance. |
+| `tools/test_gameplay_catalog.sh` | Normal-input Welch acceptance probe; no selection/match RAM injection. |
+| `tools/test_online_chickens.py` | Exercise native human and AI Battle weapons over two game processes and a rematch. |
+| `tools/test_online_completion.py` | Exercise online completion and rematch in separate headless game processes. |
+| `tools/test_online_content_rejoin.py` | Exercise a real incompatible guest and rejoin the same host using installed files. |
+| `tools/test_online_driver_names.py` | Drive the lobby's gamertag switch across two native games and a rematch. |
+| `tools/test_online_eve_marathon_e2e.py` | Persistent-Lobby Multi-Event Eve Marathon E2E Test (Aggressive Controls + Mod Stream + 200ms/3%). |
+| `tools/test_online_impact.py` | Run two or three native EOD clients through the headless Anoka impact fixture. |
+| `tools/test_online_join_handshake.py` | Run a real headless client through refusal, retry, and delayed lobby state. |
+| `tools/test_online_mod_chaos_e2e.py` | End-to-end 3-instance online mod-streaming & chaotic race verification harness. |
+| `tools/test_online_party.py` | Exercise online party recovery before, during and after events with three games. |
+| `tools/test_online_pending_join.py` | Check pre-admission Start with a real host and a controlled Garage Code guest. |
+| `tools/test_online_rematch.py` | Run a real host and guest through two races. Pass eod, disc folder and fresh log directory. |
+| `tools/test_online_special_grid.py` | Verify native Trailer Race hitches or Detention roles on two headless games. |
+| `tools/test_present_timing.sh` | CPU-only cadence regression; requires a C++17 compiler, no Vulkan/SDL runtime. |
+| `tools/tex.py` | PS2 TEX texture decompiler and compiler for Test Drive: Eve of Destruction. |
+| `tools/texture_edit.py` | Layout-preserving edits of native EOD indexed TEX files. |
+| `tools/texture_export.py` | Batch export of native TEX mip zero to PNG plus export-manifest.json. |
+| `tools/texture_identity.py` | Runtime-observable identity of native indexed EOD TEX resources. |
+| `tools/texture_preview.py` | CPU previews of native EOD TEX mip zero; no encoder changes. |
+| `tools/trk.py` | Track archive, geometry, collision, and AI tool for Test Drive: Eve of Destruction. |
+| `tools/valt.py` | VALT key/value table compiler and decompiler for Test Drive: Eve of Destruction. |
+| `tools/valt_schema_build.py` | Rebuilds tools/formats/valt_schema_data.json from the retail disc and SLUS_209.10. |
+| `tools/vehicle_export.py` | Export retail EOD vehicles (DATA/CAR/*.CAR) to OBJ + MTL + PNG + vehicle.json. |
+| `tools/vehicle_import.py` | Reimport edited vehicle OBJ/textures as native EOD data. |
+| `tools/vehicle_materials.py` | Verified retail body material identifiers shared by tooling. |
+| `tools/vif_mesh.py` | Repository utility script |
+| `tools/vif_patch.py` | In-place geometry patching of native MODL/VIF data (positions, normals, UVs). |
+| `tools/vramview.py` | Decode a region of a GS VRAM dump (EOD_DUMP_VRAM) to a PNG. |
+| `tools/vudis.py` | VU micro-instruction disassembler (upper + lower). |
+| `tools/vurecomp.py` | Ahead-of-time compiler for the game's VU micro programs. |
+| `tools/world_collision.py` | Repository utility script |
+| `tools/world_export.py` | Export a retail track world (GRAF display list) to OBJ+MTL+PNG and placements.json, |
+| `tools/world_graf.py` | Native GRAF (track.grf, directory version 18) world scene parser. |
 
 
 ---

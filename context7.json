@@ -6,6 +6,7 @@
     "docs"
   ],
   "excludeFolders": [
+    "authored",
     "static",
     "src",
     "build",
@@ -19,8 +20,8 @@
   ],
   "rules": [
     "Distinguish clearly between main (Native Plume Classic PC/Mac remaster), pbr-layer2a (PBR/HDR/shadows graphics remaster branch), and original PS2 SLUS_209.10 retail behavior.",
-    "Cite exact SLUS_209.10 addresses, repo-relative source paths, and evidence labels when answering reverse-engineering or engine questions.",
+    "Cite exact SLUS_209.10 addresses, repo-relative source paths, wire opcodes, and evidence labels when answering reverse-engineering, engine, or networking questions.",
     "Never invent memory offsets, ABI signatures, or unverified gameplay claims; escalate gaps as open verification items.",
-    "Use static/knowledge-index.json and static/asset-remaster-manifest.json for programmatic lookups across all 26 technical documents and 3,961 retail material entries."
+    "Use static/knowledge-index.json and static/asset-remaster-manifest.json for programmatic lookups across all 36 technical documents, 13,890 SLUS_209.10 functions, and 3,961 retail material entries."
   ]
 }
