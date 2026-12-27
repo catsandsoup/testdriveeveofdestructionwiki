@@ -1,249 +1,323 @@
 /**
- * Test Drive: Eve of Destruction — PS2 Recompilation Wiki Theme
- * Authentic PS2 Racing & Demolition Derby Workshop Aesthetic
- * Derived from original game assets (Cover, Main Menu, Career Car Purchase Screen):
- * - Weathered galvanized steel panels with beveled metallic borders & corner rivets
- * - Recessed console slot menus with bright glowing in-game yellow active text (#ffd200)
- * - Chunky segmented amber/yellow stat meters with numeric level indicators
- * - Stamped metallic action tabs and DualShock 2 hardware iconography
+ * Test Drive: Eve of Destruction — Technical & Modding Wiki Theme
+ * High-contrast dark & light modes with mobile-first readability.
  */
 
 :root {
-  --ifm-color-primary: #ffd000;
-  --ifm-color-primary-dark: #e6b800;
-  --ifm-color-primary-darker: #cc9f00;
-  --ifm-color-primary-darkest: #997300;
-  --ifm-color-primary-light: #ffd933;
-  --ifm-color-primary-lighter: #ffdf4d;
-  --ifm-color-primary-lightest: #fff099;
+  /* Light mode palette (usable outdoors & on mobile) */
+  --ifm-color-primary: #b45309;
+  --ifm-color-primary-dark: #92400e;
+  --ifm-color-primary-darker: #78350f;
+  --ifm-color-primary-darkest: #451a03;
+  --ifm-color-primary-light: #d97706;
+  --ifm-color-primary-lighter: #f59e0b;
+  --ifm-color-primary-lightest: #fbbf24;
 
-  /* Authentic Game Steel & Chassis Palette */
-  --ps2-bg-darkest: #0a0d12;
-  --ps2-bg-surface: #12161f;
-  --ps2-bg-panel: #171c26;
-  --ps2-bg-slot: #07090d;
-  --ps2-border: #283140;
-  --ps2-border-light: #3d4a60;
-  --ps2-border-bevel-light: #4c5d77;
-  --ps2-border-bevel-dark: #10141c;
+  --eod-bg-page: #f8fafc;
+  --eod-bg-surface: #ffffff;
+  --eod-bg-panel: #f1f5f9;
+  --eod-bg-slot: #e2e8f0;
+  --eod-bg-code: #f1f5f9;
+  --eod-bg-code-block: #0f172a;
+  --eod-border: #cbd5e1;
+  --eod-border-light: #94a3b8;
+  --eod-border-bevel-light: #ffffff;
+  --eod-border-bevel-dark: #cbd5e1;
 
-  /* Authentic In-Game Branding & Highlights */
-  --ps2-game-yellow: #ffd000;
-  --ps2-game-amber: #f59e0b;
-  --ps2-game-crimson: #be123c;
-  --ps2-game-red: #e11d48;
-  --ps2-silver: #cbd5e1;
-  --ps2-text-bright: #ffffff;
-  --ps2-text-muted: #94a3b8;
+  --eod-accent: #b45309;
+  --eod-accent-bright: #d97706;
+  --eod-text-primary: #0f172a;
+  --eod-text-secondary: #334155;
+  --eod-text-muted: #475569;
+  --eod-heading: #020617;
+  --eod-panel-bg: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  --eod-topbar-bg: #ffffff;
+  --eod-navbar-bg: #ffffff;
+  --eod-sidebar-bg: #f8fafc;
+  --eod-footer-bg: #f1f5f9;
+  --eod-tab-bg: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  --eod-tab-text: #1e293b;
+  --eod-meter-bg: #e2e8f0;
+  --eod-meter-block: #cbd5e1;
 
-  /* DualShock 2 Hardware Colors */
-  --ps2-cross: #5c6bc0;
-  --ps2-circle: #ef5350;
-  --ps2-square: #ec407a;
-  --ps2-triangle: #26a69a;
+  /* Legacy variable aliases used in components */
+  --ps2-game-yellow: var(--eod-accent-bright);
+  --ps2-border: var(--eod-border);
+  --ps2-border-light: var(--eod-border-light);
+  --ps2-border-bevel-light: var(--eod-border-bevel-light);
+  --ps2-border-bevel-dark: var(--eod-border-bevel-dark);
+  --ps2-cross: #4f46e5;
+  --ps2-circle: #dc2626;
+  --ps2-square: #db2777;
+  --ps2-triangle: #0d9488;
 
-  --ifm-font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --ifm-heading-font-family: 'Russo One', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ifm-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --ifm-heading-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --ifm-font-family-monospace: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --ifm-font-size-base: 16px;
+  --ifm-line-height-base: 1.68;
   --ifm-code-font-size: 88%;
 
-  --ifm-background-color: var(--ps2-bg-darkest);
-  --ifm-background-surface-color: var(--ps2-bg-surface);
-  --ifm-navbar-background-color: #0d1016;
-  --ifm-footer-background-color: #07090c;
-  --ifm-font-color-base: #d1d5db;
-  --ifm-heading-color: #f8fafc;
-  --ifm-link-color: var(--ps2-game-yellow);
-  --ifm-link-hover-color: #ffe066;
-  --ifm-menu-color-active: var(--ps2-game-yellow);
-  --ifm-menu-color: #94a3b8;
-  --ifm-hr-border-color: var(--ps2-border);
+  --ifm-background-color: var(--eod-bg-page);
+  --ifm-background-surface-color: var(--eod-bg-surface);
+  --ifm-navbar-background-color: var(--eod-navbar-bg);
+  --ifm-footer-background-color: var(--eod-footer-bg);
+  --ifm-font-color-base: var(--eod-text-primary);
+  --ifm-heading-color: var(--eod-heading);
+  --ifm-link-color: var(--eod-accent);
+  --ifm-link-hover-color: var(--eod-accent-bright);
+  --ifm-menu-color: var(--eod-text-secondary);
+  --ifm-menu-color-active: var(--eod-accent);
+  --ifm-hr-border-color: var(--eod-border);
 }
 
-html[data-theme='light'],
 html[data-theme='dark'] {
-  --ifm-background-color: var(--ps2-bg-darkest);
-  --ifm-background-surface-color: var(--ps2-bg-surface);
-  --ifm-navbar-background-color: #0d1016;
-  --ifm-footer-background-color: #07090c;
-  --ifm-font-color-base: #d1d5db;
-  --ifm-heading-color: #f8fafc;
-  --ifm-link-color: var(--ps2-game-yellow);
-  --ifm-link-hover-color: #ffe066;
-  background-color: var(--ps2-bg-darkest);
-  color: #d1d5db;
+  --ifm-color-primary: #fde047;
+  --ifm-color-primary-dark: #facc15;
+  --ifm-color-primary-darker: #eab308;
+  --ifm-color-primary-darkest: #ca8a04;
+  --ifm-color-primary-light: #fef08a;
+  --ifm-color-primary-lighter: #fef9c3;
+  --ifm-color-primary-lightest: #ffffff;
+
+  --eod-bg-page: #0c1017;
+  --eod-bg-surface: #131924;
+  --eod-bg-panel: #171e2b;
+  --eod-bg-slot: #090d14;
+  --eod-bg-code: #1d2535;
+  --eod-bg-code-block: #090c12;
+  --eod-border: #2a3446;
+  --eod-border-light: #3d4b63;
+  --eod-border-bevel-light: #4a5b76;
+  --eod-border-bevel-dark: #111621;
+
+  --eod-accent: #fde047;
+  --eod-accent-bright: #facc15;
+  --eod-text-primary: #e5e7eb;
+  --eod-text-secondary: #cbd5e1;
+  --eod-text-muted: #9fb0c7;
+  --eod-heading: #f8fafc;
+  --eod-panel-bg: linear-gradient(150deg, #18202d 0%, #121824 65%, #0f141e 100%);
+  --eod-topbar-bg: linear-gradient(90deg, #141b27 0%, #0f141e 100%);
+  --eod-navbar-bg: #0f141e;
+  --eod-sidebar-bg: #0d111a;
+  --eod-footer-bg: #090c12;
+  --eod-tab-bg: linear-gradient(180deg, #252f40 0%, #18202e 100%);
+  --eod-tab-text: #e2e8f0;
+  --eod-meter-bg: #080b11;
+  --eod-meter-block: #1b2333;
+
+  --ps2-cross: #818cf8;
+  --ps2-circle: #f87171;
+  --ps2-square: #f472b6;
+  --ps2-triangle: #2dd4bf;
+
+  --ifm-background-color: var(--eod-bg-page);
+  --ifm-background-surface-color: var(--eod-bg-surface);
+  --ifm-navbar-background-color: var(--eod-navbar-bg);
+  --ifm-footer-background-color: var(--eod-footer-bg);
+  --ifm-font-color-base: var(--eod-text-primary);
+  --ifm-heading-color: var(--eod-heading);
+  --ifm-link-color: var(--eod-accent);
+  --ifm-link-hover-color: #fef08a;
+  --ifm-menu-color: var(--eod-text-secondary);
+  --ifm-menu-color-active: var(--eod-accent);
+  --ifm-hr-border-color: var(--eod-border);
 }
 
+html,
 body {
-  background-color: var(--ps2-bg-darkest);
-  color: #d1d5db;
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
-  background-image: 
-    radial-gradient(ellipse at 50% 0%, rgba(30, 41, 59, 0.25) 0%, transparent 70%);
+  background-color: var(--eod-bg-page);
+  color: var(--eod-text-primary);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 /* ============================================================
-   NAVBAR: Authentic Weathered Steel Bar
+   NAVBAR & MOBILE DRAWER
    ============================================================ */
 .navbar {
-  background: linear-gradient(180deg, #131720 0%, #0d1016 100%);
-  border-bottom: 2px solid var(--ps2-border);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
-  padding: 0 1.2rem;
+  background: var(--eod-navbar-bg);
+  border-bottom: 1px solid var(--eod-border);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 
 .navbar__brand {
   font-family: 'Russo One', sans-serif;
-  letter-spacing: 0.6px;
-  color: #ffffff !important;
+  letter-spacing: 0.4px;
+  color: var(--eod-heading) !important;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .navbar__logo {
-  height: 34px;
-  width: 34px;
+  height: 32px;
+  width: 32px;
   border-radius: 6px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
-  border: 1px solid #3b4556;
+  border: 1px solid var(--eod-border-light);
 }
 
 .navbar__title {
-  color: #ffffff;
-  font-size: 1.05rem;
-  letter-spacing: 0.5px;
+  color: var(--eod-heading);
+  font-size: 1rem;
 }
 
 .navbar__item {
   font-weight: 600;
-  font-size: 0.85rem;
-  letter-spacing: 0.3px;
+  font-size: 0.88rem;
 }
 
 .navbar__link {
-  color: #94a3b8;
-  transition: all 0.15s ease;
+  color: var(--eod-text-secondary);
 }
 
-.navbar__link:hover {
-  color: var(--ps2-game-yellow) !important;
-  text-shadow: 0 0 8px rgba(255, 208, 0, 0.4);
-}
-
+.navbar__link:hover,
 .navbar__link--active {
-  color: var(--ps2-game-yellow) !important;
-  text-shadow: 0 0 10px rgba(255, 208, 0, 0.5);
-  border-bottom: 2px solid var(--ps2-game-yellow);
+  color: var(--eod-accent) !important;
+}
+
+.navbar__toggle {
+  color: var(--eod-heading);
+}
+
+.navbar-sidebar {
+  background-color: var(--eod-sidebar-bg) !important;
+}
+
+.navbar-sidebar__brand {
+  border-bottom: 1px solid var(--eod-border);
+}
+
+.navbar-sidebar__close {
+  color: var(--eod-heading) !important;
+}
+
+.navbar-sidebar__back {
+  background: var(--eod-bg-panel);
+  color: var(--eod-heading);
+  border-bottom: 1px solid var(--eod-border);
 }
 
 /* ============================================================
-   SIDEBAR: In-Game Console Menu Slots (Matching Game Main Menu)
+   SIDEBAR
    ============================================================ */
 .theme-doc-sidebar-container {
-  background: linear-gradient(180deg, #0e1117 0%, #080a0e 100%) !important;
-  border-right: 2px solid var(--ps2-border) !important;
+  background: var(--eod-sidebar-bg) !important;
+  border-right: 1px solid var(--eod-border) !important;
 }
 
 .menu__list {
-  padding: 12px 8px;
+  padding: 10px 8px;
 }
 
 .menu__list-item-collapsible {
-  background: linear-gradient(90deg, #141822 0%, #10131b 100%);
-  border: 1px solid var(--ps2-border-light);
-  border-top-color: var(--ps2-border-bevel-light);
-  border-radius: 4px;
-  margin-top: 10px;
+  background: var(--eod-bg-panel);
+  border: 1px solid var(--eod-border);
+  border-radius: 5px;
+  margin-top: 8px;
   margin-bottom: 4px;
-  padding: 4px 10px;
-  font-family: 'Russo One', sans-serif;
-  font-size: 0.78rem;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: #cbd5e1;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  padding: 2px 6px;
 }
 
-.menu__list-item-collapsible:hover {
-  background: #19202c;
-  color: #ffffff;
+.menu__list-item-collapsible > .menu__link {
+  font-weight: 700;
+  font-size: 0.84rem;
+  letter-spacing: 0.2px;
+  color: var(--eod-heading);
 }
 
 .menu__link {
-  font-size: 0.84rem;
-  font-weight: 600;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.4;
   border-radius: 4px;
-  padding: 6px 12px;
-  margin: 2px 0;
-  color: #94a3b8;
-  transition: all 0.15s ease;
+  padding: 7px 10px;
+  color: var(--eod-text-secondary);
 }
 
-/* Selected menu item inspired by the game's active recessed slot (ACTION) */
 .menu__link--active {
-  background: #06080b !important;
-  color: var(--ps2-game-yellow) !important;
+  background: var(--eod-bg-slot) !important;
+  color: var(--eod-accent) !important;
   font-weight: 700;
-  border-left: 3px solid var(--ps2-game-yellow) !important;
-  border-radius: 2px 4px 4px 2px;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.9), inset 0 0 0 1px #222a36 !important;
-  text-shadow: 0 0 8px rgba(255, 208, 0, 0.45);
+  border-left: 3px solid var(--eod-accent) !important;
 }
 
 .menu__link:hover:not(.menu__link--active) {
-  background: rgba(255, 255, 255, 0.04);
-  color: #ffffff;
-  padding-left: 14px;
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--eod-heading);
 }
 
 /* ============================================================
-   TYPOGRAPHY & HEADINGS
+   TYPOGRAPHY & READABLE MARKDOWN CONTENT
    ============================================================ */
-h1, h2, h3, h4, h5, h6 {
-  font-family: 'Russo One', -apple-system, BlinkMacSystemFont, sans-serif;
-  letter-spacing: 0.3px;
-  color: #f8fafc;
-}
-
 h1 {
-  font-size: 2rem;
-  border-bottom: 1px solid var(--ps2-border);
-  padding-bottom: 12px;
-  margin-bottom: 24px;
+  font-family: 'Russo One', 'Inter', sans-serif;
+  font-size: clamp(1.55rem, 4vw, 2.05rem);
+  line-height: 1.25;
+  border-bottom: 1px solid var(--eod-border);
+  padding-bottom: 10px;
+  margin-bottom: 20px;
+  color: var(--eod-heading);
 }
 
 h2 {
-  font-size: 1.45rem;
-  margin-top: 32px;
-  margin-bottom: 14px;
-  color: #f1f5f9;
+  font-size: clamp(1.25rem, 3.2vw, 1.5rem);
+  font-weight: 800;
+  line-height: 1.3;
+  margin-top: 2rem;
+  margin-bottom: 0.85rem;
+  color: var(--eod-heading);
 }
 
 h3 {
-  font-size: 1.15rem;
-  margin-top: 24px;
-  color: #e2e8f0;
+  font-size: clamp(1.06rem, 2.6vw, 1.2rem);
+  font-weight: 700;
+  line-height: 1.35;
+  margin-top: 1.5rem;
+  color: var(--eod-heading);
+}
+
+.markdown {
+  font-size: 1rem;
+  line-height: 1.72;
+  color: var(--eod-text-primary);
+  overflow-wrap: break-word;
+}
+
+.markdown p,
+.markdown li {
+  color: var(--eod-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.markdown a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.markdown strong {
+  color: var(--eod-heading);
 }
 
 /* ============================================================
-   CALLOUTS & ADMONITIONS: Refined Technical Cards
+   CALLOUTS & CODE BLOCKS
    ============================================================ */
 .alert {
-  background-color: var(--ps2-bg-surface) !important;
-  border: 1px solid var(--ps2-border) !important;
-  border-left: 3px solid #64748b !important;
-  border-radius: 4px;
-  padding: 14px 18px;
+  background-color: var(--eod-bg-surface) !important;
+  color: var(--eod-text-primary) !important;
+  border: 1px solid var(--eod-border) !important;
+  border-left: 4px solid var(--eod-accent) !important;
+  border-radius: 6px;
+  padding: 14px 16px;
   margin: 18px 0;
 }
 
 .alert--info {
   border-left-color: #3b82f6 !important;
-}
-
-.alert--note {
-  border-left-color: var(--ps2-gold) !important;
 }
 
 .alert--warning,
@@ -255,65 +329,295 @@ h3 {
   border-left-color: #ef4444 !important;
 }
 
-/* ============================================================
-   CODE BLOCKS & MONOSPACE
-   ============================================================ */
-pre, .theme-code-block {
-  background-color: #080a0e !important;
-  border: 1px solid var(--ps2-border) !important;
-  border-radius: 5px !important;
+pre,
+.theme-code-block {
+  background-color: var(--eod-bg-code-block) !important;
+  border: 1px solid var(--eod-border) !important;
+  border-radius: 6px !important;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
-code {
-  background-color: #161922;
-  border: 1px solid #282f3d;
-  color: #f1f5f9;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-size: 86%;
-}
-
-/* ============================================================
-   TABLES: Clean Technical Spec Grid
-   ============================================================ */
-table {
-  border-collapse: collapse;
-  width: 100%;
-  border: 1px solid var(--ps2-border);
+.markdown code {
+  background-color: var(--eod-bg-code);
+  border: 1px solid var(--eod-border);
+  color: var(--eod-heading);
+  padding: 1px 5px;
   border-radius: 4px;
-  background-color: var(--ps2-bg-surface);
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+pre code,
+.theme-code-block code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #e2e8f0;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* ============================================================
+   TABLES: Mobile-Safe Horizontal Scrolling & Clear Contrast
+   ============================================================ */
+.markdown table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+  border: 1px solid var(--eod-border);
+  border-radius: 6px;
+  background-color: var(--eod-bg-surface);
   margin: 18px 0;
 }
 
-th {
-  background-color: #0f1218;
-  color: #f8fafc;
-  font-family: 'Russo One', sans-serif;
-  font-size: 0.82rem;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--ps2-border-light);
-  padding: 10px 14px;
+.markdown th {
+  background-color: var(--eod-bg-panel);
+  color: var(--eod-heading);
+  font-family: var(--ifm-font-family-base);
+  font-weight: 700;
+  font-size: 0.84rem;
+  letter-spacing: 0.2px;
+  border-bottom: 1px solid var(--eod-border-light);
+  padding: 10px 12px;
   text-align: left;
+  white-space: nowrap;
 }
 
-td {
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--ps2-border);
-  font-size: 0.9rem;
+.markdown td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--eod-border);
+  color: var(--eod-text-primary);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  vertical-align: top;
 }
 
-tr:nth-child(even) {
-  background-color: rgba(255, 255, 255, 0.015);
-}
-
-tr:hover {
-  background-color: rgba(255, 255, 255, 0.03);
+.markdown tr:nth-child(even) {
+  background-color: rgba(148, 163, 184, 0.05);
 }
 
 /* ============================================================
-   PS2 DUALSHOCK 2 BUTTON PROMPTS
+   HUB COMPONENTS & RIVETED PANELS
    ============================================================ */
+.eod-hub {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 8px 0 32px;
+}
+
+.eod-topbar {
+  background: var(--eod-topbar-bg);
+  border: 1px solid var(--eod-border);
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.eod-topbar__left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.eod-topbar__badge {
+  background: #003791;
+  color: #ffffff;
+  padding: 3px 9px;
+  border-radius: 4px;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.75rem;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.eod-topbar__text {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.82rem;
+  color: var(--eod-text-secondary);
+}
+
+.eod-hero {
+  padding: 28px 32px;
+  margin-bottom: 28px;
+}
+
+.eod-hero__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+
+.eod-hero__logo {
+  width: 124px;
+  height: 124px;
+  border-radius: 12px;
+  border: 2px solid var(--eod-border-light);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  display: block;
+}
+
+.eod-hero__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.eod-hero__kicker {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--eod-accent);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.eod-hero__title {
+  font-size: clamp(1.5rem, 5vw, 2.35rem);
+  margin: 2px 0 12px;
+  border-bottom: none;
+  padding-bottom: 0;
+  line-height: 1.18;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+
+.eod-hero__desc {
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--eod-text-secondary);
+  max-width: 820px;
+  margin: 0 0 18px;
+}
+
+.eod-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.eod-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.eod-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.eod-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.eod-card:hover {
+  border-color: var(--eod-accent);
+  transform: translateY(-2px);
+}
+
+.eod-card__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.eod-card__platform {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.74rem;
+  color: var(--eod-text-muted);
+}
+
+.eod-card__badge {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--eod-accent);
+  background: rgba(250, 204, 21, 0.12);
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  white-space: nowrap;
+}
+
+.eod-card__title {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--eod-heading);
+  margin: 0 0 8px;
+}
+
+.eod-card__desc {
+  font-size: 0.9rem;
+  color: var(--eod-text-secondary);
+  line-height: 1.55;
+  margin: 0 0 14px;
+  flex: 1;
+}
+
+.eod-card__meters {
+  background: var(--eod-bg-slot);
+  border: 1px solid var(--eod-border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+
+.eod-card__footer {
+  padding-top: 8px;
+  border-top: 1px solid var(--eod-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  color: var(--eod-text-secondary);
+  font-family: var(--ifm-font-family-monospace);
+}
+
+.eod-code-box {
+  background: var(--eod-bg-code-block);
+  border: 1px solid var(--eod-border);
+  padding: 10px 14px;
+  border-radius: 5px;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.eod-code-box code {
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  padding: 0;
+  white-space: pre;
+}
+
 .ps2-btn {
   display: inline-flex;
   align-items: center;
@@ -322,95 +626,56 @@ tr:hover {
   height: 20px;
   border-radius: 50%;
   background: #171a22;
-  border: 1.5px solid #374151;
-  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  border: 1.5px solid #475569;
   font-weight: 800;
   font-size: 11px;
-  margin: 0 3px;
+  margin: 0 2px;
   vertical-align: middle;
   line-height: 1;
 }
 
-.ps2-btn.cross {
-  color: var(--ps2-cross);
-  border-color: #3b4252;
-}
+.ps2-btn.cross { color: var(--ps2-cross); }
+.ps2-btn.circle { color: var(--ps2-circle); }
+.ps2-btn.square { color: var(--ps2-square); }
+.ps2-btn.triangle { color: var(--ps2-triangle); }
 
-.ps2-btn.circle {
-  color: var(--ps2-circle);
-  border-color: #3b4252;
-}
-
-.ps2-btn.square {
-  color: var(--ps2-square);
-  border-color: #3b4252;
-}
-
-.ps2-btn.triangle {
-  color: var(--ps2-triangle);
-  border-color: #3b4252;
-}
-
-/* ============================================================
-   CAREER CAR PURCHASE SCREEN: RIVETED PANELS & CHASSIS PLATES
-   ============================================================ */
 .ps2-panel {
   position: relative;
-  background: linear-gradient(135deg, #181d26 0%, #12161f 60%, #0d1017 100%);
-  border: 1px solid var(--ps2-border-light);
-  border-top-color: var(--ps2-border-bevel-light);
-  border-left-color: var(--ps2-border-bevel-light);
-  border-right-color: var(--ps2-border-bevel-dark);
-  border-bottom-color: var(--ps2-border-bevel-dark);
-  border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--eod-panel-bg);
+  border: 1px solid var(--eod-border-light);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
   padding: 1.25rem;
-}
-
-.ps2-panel-riveted {
-  position: relative;
 }
 
 .ps2-panel-riveted::before,
 .ps2-panel-riveted::after {
   content: '';
   position: absolute;
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #e2e8f0 0%, #64748b 60%, #1e293b 100%);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.8), inset 0 0.5px 0.5px rgba(255, 255, 255, 0.6);
+  background: radial-gradient(circle at 35% 35%, #cbd5e1 0%, #64748b 65%, #334155 100%);
+  opacity: 0.65;
   z-index: 2;
 }
 
-.ps2-panel-riveted::before {
-  top: 8px;
-  left: 8px;
-}
+.ps2-panel-riveted::before { top: 8px; left: 8px; }
+.ps2-panel-riveted::after { top: 8px; right: 8px; }
 
-.ps2-panel-riveted::after {
-  top: 8px;
-  right: 8px;
-}
-
-/* ============================================================
-   CAREER CAR PURCHASE SCREEN: CHUNKY STAT METERS
-   Speed / Handling / Durability Segmented Yellow/Amber Meters
-   ============================================================ */
 .stat-meter {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 6px 0;
-  font-family: 'JetBrains Mono', monospace;
+  margin: 5px 0;
+  font-family: var(--ifm-font-family-monospace);
 }
 
 .stat-meter__label {
-  width: 85px;
-  font-size: 0.72rem;
+  width: 82px;
+  font-size: 0.74rem;
   font-weight: 700;
-  color: #94a3b8;
-  letter-spacing: 0.5px;
+  color: var(--eod-text-secondary);
   text-transform: uppercase;
 }
 
@@ -418,26 +683,21 @@ tr:hover {
   flex: 1;
   display: flex;
   gap: 3px;
-  background: #06080c;
+  background: var(--eod-meter-bg);
   padding: 3px 4px;
   border-radius: 3px;
-  border: 1px solid #1e2430;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9);
+  border: 1px solid var(--eod-border);
 }
 
 .stat-meter__block {
   flex: 1;
   height: 10px;
   border-radius: 1.5px;
-  background: #141822;
-  border: 1px solid #202735;
-  transition: all 0.2s ease;
+  background: var(--eod-meter-block);
 }
 
 .stat-meter__block--active {
-  background: linear-gradient(180deg, #fff275 0%, #ffd000 40%, #f59e0b 100%);
-  border-color: #d97706;
-  box-shadow: 0 0 6px rgba(255, 208, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: linear-gradient(180deg, #fef08a 0%, #facc15 45%, #d97706 100%);
 }
 
 .stat-meter__val {
@@ -445,99 +705,174 @@ tr:hover {
   text-align: right;
   font-size: 0.78rem;
   font-weight: 800;
-  color: var(--ps2-game-yellow);
+  color: var(--eod-accent);
 }
 
-/* ============================================================
-   STAMPED METALLIC ACTION TABS: [Buy] [Sell] [Drive]
-   ============================================================ */
 .stamped-tab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: linear-gradient(180deg, #242c3b 0%, #171c26 100%);
-  border: 1px solid var(--ps2-border-light);
-  border-top-color: var(--ps2-border-bevel-light);
-  border-radius: 4px;
-  padding: 6px 14px;
-  font-family: 'Russo One', sans-serif;
-  font-size: 0.8rem;
-  letter-spacing: 0.5px;
-  color: #cbd5e1;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  text-decoration: none;
+  min-height: 38px;
+  background: var(--eod-tab-bg);
+  border: 1px solid var(--eod-border-light);
+  border-radius: 5px;
+  padding: 7px 13px;
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.3px;
+  color: var(--eod-tab-text);
+  text-decoration: none !important;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .stamped-tab:hover {
-  background: linear-gradient(180deg, #2c3647 0%, #1d2431 100%);
-  color: #ffffff;
-  text-decoration: none;
+  border-color: var(--eod-accent);
+  color: var(--eod-heading);
 }
 
 .stamped-tab--active,
 .stamped-tab--primary {
   background: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
   border-color: #f43f5e;
-  border-top-color: #fda4af;
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: #ffffff !important;
 }
 
 .stamped-tab--yellow {
-  background: linear-gradient(180deg, #ffd000 0%, #d97706 100%);
-  border-color: #fbbf24;
-  border-top-color: #fef08a;
-  color: #000000;
-  font-weight: 900;
-  box-shadow: 0 2px 8px rgba(255, 208, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: linear-gradient(180deg, #facc15 0%, #d97706 100%);
+  border-color: #eab308;
+  color: #090d14 !important;
+  font-weight: 800;
 }
 
-/* ============================================================
-   GRAFFITI SPRAY ACCENT (Permanent Marker)
-   ============================================================ */
 .spray-graffiti {
   font-family: 'Permanent Marker', 'Russo One', sans-serif;
-  color: var(--ps2-game-yellow);
-  text-shadow: 2px 2px 0 #05070a, 0 0 12px rgba(255, 208, 0, 0.4);
-  letter-spacing: 1px;
+  color: var(--eod-accent-bright);
+  letter-spacing: 0.5px;
 }
 
-/* PS2 Pill Badges */
+html[data-theme='dark'] .spray-graffiti {
+  text-shadow: 2px 2px 0 #05070a;
+}
+
 .ps2-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
-  border-radius: 3px;
-  background: #10141c;
-  border: 1px solid var(--ps2-border);
-  font-family: 'JetBrains Mono', monospace;
+  border-radius: 4px;
+  background: var(--eod-bg-slot);
+  border: 1px solid var(--eod-border);
+  font-family: var(--ifm-font-family-monospace);
   font-size: 0.74rem;
-  color: #94a3b8;
+  color: var(--eod-text-secondary);
   font-weight: 600;
 }
 
 .ps2-pill.ps2 {
-  background: rgba(0, 67, 156, 0.15);
-  border-color: #00439c;
+  background: rgba(37, 99, 235, 0.14);
+  border-color: #3b82f6;
   color: #60a5fa;
 }
 
+html[data-theme='light'] .ps2-pill.ps2 {
+  color: #1d4ed8;
+}
+
 .ps2-pill.active {
-  background: rgba(255, 208, 0, 0.12);
-  border-color: var(--ps2-game-yellow);
-  color: var(--ps2-game-yellow);
+  background: rgba(250, 204, 21, 0.14);
+  border-color: var(--eod-accent);
+  color: var(--eod-accent);
+}
+
+.footer {
+  background-color: var(--eod-footer-bg) !important;
+  border-top: 1px solid var(--eod-border);
+  padding: 32px 18px;
+  font-size: 0.88rem;
 }
 
 /* ============================================================
-   FOOTER
+   MOBILE OPTIMIZATIONS (Phones & Narrow Tablets)
    ============================================================ */
-.footer {
-  background-color: var(--ifm-footer-background-color) !important;
-  border-top: 2px solid var(--ps2-border);
-  padding: 36px 20px;
-  font-size: 0.85rem;
+@media (max-width: 768px) {
+  .container {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+
+  .eod-hero {
+    padding: 18px 16px;
+    margin-bottom: 20px;
+  }
+
+  .eod-hero__inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .eod-hero__logo {
+    width: 76px;
+    height: 76px;
+  }
+
+  .eod-hero__desc {
+    font-size: 0.95rem;
+    line-height: 1.6;
+  }
+
+  .eod-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .eod-actions .stamped-tab {
+    width: 100%;
+    padding: 9px 10px;
+    font-size: 0.78rem;
+  }
+
+  .eod-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .eod-topbar {
+    padding: 10px 12px;
+  }
+
+  .eod-topbar__text {
+    font-size: 0.78rem;
+  }
+
+  .markdown {
+    font-size: 1rem;
+    line-height: 1.72;
+  }
+
+  .markdown td,
+  .markdown th {
+    padding: 8px 10px;
+    font-size: 0.86rem;
+  }
+
+  .ps2-panel {
+    padding: 16px 14px;
+  }
+
+  .ps2-panel-riveted::before,
+  .ps2-panel-riveted::after {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .eod-actions {
+    grid-template-columns: 1fr;
+  }
 }
