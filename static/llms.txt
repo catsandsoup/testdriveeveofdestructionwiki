@@ -1,6 +1,38 @@
-# Test Drive: Eve of Destruction technical knowledge
+# Test Drive: Eve of Destruction — Technical & Modding Knowledge Corpus
 
-Use knowledge-index.json to filter by category, subcategory, tags, platform and evidence. Each entry has a stable id, canonical URL, raw Markdown URL, source revision/path/hash, address candidates and dependency status. Address candidates are lexical mentions, not verified function symbols. Never treat historical or source-reported claims as current verified behavior. Empty dependencies means not extracted.
+Authoritative engineering reference for the native PC/Mac remaster (`eod-recomp` `main`), the next-gen PBR/shadows renderer (`eod-recomp-shadows` `pbr-layer2a`), and PlayStation 2 `SLUS_209.10` reverse engineering.
 
-- [Structured index](https://catsandsoup.github.io/testdriveeveofdestructionwiki/knowledge-index.json)
-- [Full Markdown corpus](https://catsandsoup.github.io/testdriveeveofdestructionwiki/llms-full.txt)
+## Machine Retrieval Endpoints
+
+- [Structured Knowledge Index (JSON)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/knowledge-index.json)
+- [3,961-Asset Remaster Manifest (JSON)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/asset-remaster-manifest.json)
+- [Full Concatenated Markdown Corpus](https://catsandsoup.github.io/testdriveeveofdestructionwiki/llms-full.txt)
+
+## Indexed Documents
+
+- [Retail, Cooked & Remaster Binary Formats](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/retail/BINARY_FORMATS.md) — `retail/file-formats` (PS2 SLUS_209.10 / Cooked Native / BC7 PBR, `extracted-from-code`)
+- [Retail per-track event availability (EOD, SLUS_209.10 + COMMON.RES)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/retail/RETAIL_EVENTS.md) — `retail/tracks-and-events` (PC/Mac Native Remaster (SLUS_209.10 source), `verified-retail-data`)
+- [SLUS_209.10 Symbol Map & HLE Hook Registry](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/retail/SYMBOLS_AND_HLE.md) — `retail/symbols-and-hle` (PS2 SLUS_209.10 / Native Runtime, `extracted-from-config`)
+- [Decompiled SLUS_209.10 Subsystems & Parity Harness](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/decomp/DECOMP_SUBSYSTEMS.md) — `decomp/subsystems-and-parity` (PS2 SLUS_209.10 -> Portable C++20, `extracted-from-code`)
+- [128-car grids: acceptance criteria](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/128_CAR_ACCEPTANCE.md) — `engine/scaling-and-performance` (PC/Mac Native Remaster (SLUS_209.10 source), `acceptance-spec`)
+- [EOD engine + World Editor: unified pure C++20 architecture (v2.0)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/CPP20_ARCHITECTURE_SPEC.md) — `engine/architecture-and-core` (PC/Mac Native Remaster (SLUS_209.10 source), `active-architecture-spec`)
+- [Built-In Game MCP Server & Automated QA Tools](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/MCP_QA_TOOLS.md) — `engine/testing-and-mcp` (PC/Mac Native Remaster, `extracted-from-code`)
+- [MP lobby UI spec](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/MP_LOBBY_SPEC.md) — `engine/online-multiplayer` (PC/Mac Native Remaster (SLUS_209.10 source), `implementation-spec`)
+- [Paint Shop and Garage acceptance matrix](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/PAINT_SHOP_ACCEPTANCE.md) — `engine/paint-shop` (PC/Mac Native Remaster (SLUS_209.10 source), `acceptance-spec`)
+- [EOD Paint Shop — online competitive, creator and rendering research](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/PAINT_SHOP_COMPETITIVE_RESEARCH.md) — `engine/paint-shop` (PC/Mac Native Remaster (SLUS_209.10 source), `design-research`)
+- [EOD native Garage, Paint Shop and livery ecosystem — implementation specification](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/PAINT_SHOP_IMPLEMENTATION_SPEC.md) — `engine/paint-shop` (PC/Mac Native Remaster (SLUS_209.10 source), `implementation-spec`)
+- [EOD Garage and Paint Shop — visual language, user journeys and input specification](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/PAINT_SHOP_INTERACTION_SPEC.md) — `engine/paint-shop` (PC/Mac Native Remaster (SLUS_209.10 source), `interaction-spec`)
+- [Garage / Paint Shop pixel conformance](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/PAINT_SHOP_PIXEL_CONFORMANCE.md) — `engine/paint-shop` (PC/Mac Native Remaster (SLUS_209.10 source), `conformance-spec`)
+- [Shipped Release History (`eod-recomp`)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/RELEASE_HISTORY.md) — `engine/releases` (Windows x64 / Apple Silicon macOS, `shipped-release-notes`)
+- [Unified UI: acceptance criteria for the remaining work](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/UNIFIED_UI_ACCEPTANCE.md) — `engine/unified-ui` (PC/Mac Native Remaster (SLUS_209.10 source), `acceptance-spec`)
+- [Unified UI: move every remaining screen to the new look](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/UNIFIED_UI_HANDOFF.md) — `engine/unified-ui` (PC/Mac Native Remaster (SLUS_209.10 source), `implementation-spec`)
+- [Unified UI: what great is, and how to tell](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/engine/UNIFIED_UI_QUALITY.md) — `engine/unified-ui` (PC/Mac Native Remaster (SLUS_209.10 source), `quality-spec`)
+- [3,961-Asset Remaster Material Atlas](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/remaster/ASSET_REMASTER_ATLAS.md) — `remaster/material-atlas` (PBR Graphics Remaster (pbr-layer2a), `generated-from-csv`)
+- [PBR & Shadows Graphics Pipeline Status (`pbr-layer2a`)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/remaster/PBR_PIPELINE_STATUS.md) — `remaster/pipeline-status` (PBR Graphics Remaster (pbr-layer2a), `implemented-pbr-branch`)
+- [Wreckfest 2–Grade Plume C++ Remaster: Deep Adversarial Audit, Pre-VU1/GS Delivery Boundary Spec & Execution Blueprint](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN.md) — `remaster/audit-and-architecture` (PBR Graphics Remaster (pbr-layer2a), `code-audit-and-roadmap`)
+- [EOD World Editor & Native Creation Kit — Master Orchestrator Spec](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/modding/EOD_WORLD_EDITOR_ORCHESTRATOR_SPEC.md) — `modding/world-editor` (PC/Mac Native Remaster (SLUS_209.10 source), `architecture-spec`)
+- [NASCAR: Dirt to Daytona cars as EOD car mods (2026-12-24)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/modding/NASCAR_CAR_MODS_SPEC.md) — `modding/nascar-pipelines` (PC/Mac Native Remaster (SLUS_209.10 source), `implementation-spec`)
+- [NASCAR: Dirt to Daytona tracks as EOD track mods — scope (2026-12-23)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/modding/NASCAR_TRACK_MODS_SPEC.md) — `modding/nascar-pipelines` (PC/Mac Native Remaster (SLUS_209.10 source), `implementation-spec`)
+- [Publishing mods](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/modding/PUBLISH_MODS.md) — `modding/workshop-and-distribution` (PC/Mac Native Remaster (SLUS_209.10 source), `publishing-workflow`)
+- [Published Workshop Mod Catalog (`catsandsoup/eod-mods`)](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/modding/WORKSHOP_CATALOG.md) — `modding/workshop-and-distribution` (Workshop Mod Registry, `generated-from-catalog`)
+- [Workshop + lobby mod sharing spec](https://catsandsoup.github.io/testdriveeveofdestructionwiki/raw/modding/WORKSHOP_SPEC.md) — `modding/workshop-and-distribution` (PC/Mac Native Remaster (SLUS_209.10 source), `implementation-spec`)

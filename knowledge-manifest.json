@@ -1,226 +1,262 @@
 [
   {
-    "page": "docs/ps2/AUDIO_FORMAT_NOTES.md",
+    "page": "docs/retail/BINARY_FORMATS.md",
+    "domain": "retail",
     "source_repository": "eod-recomp",
-    "source_path": "docs/AUDIO_FORMAT_NOTES.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "src/cooker/retail_formats.h + src/assets/cooked_format.h + tools/formats/",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "5a9d859bcfe31beb167bc625ab7ea1d563d85c1aa9b7c901324d07befd009291"
+    "source_sha256": "cf6da77bc315466dd506212455d0eb0fdd7d05a4a30018a7e222e9effe6b8b93"
   },
   {
-    "page": "docs/ps2/BATTLE_NAVIGATION.md",
+    "page": "docs/retail/RETAIL_EVENTS.md",
+    "domain": "retail",
     "source_repository": "eod-recomp",
-    "source_path": "docs/BATTLE_NAVIGATION.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/RETAIL_EVENTS.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "695e3dd0427379bd36dc326e606e4156191860e2302e24cfff516985c8b6a519"
+    "source_sha256": "ae3c57f890345f5935ebeb5c82db61ff9c3b12f8b62a8f14a137fba014628a27"
   },
   {
-    "page": "docs/ps2/BATTLE_RECOVERY.md",
+    "page": "docs/retail/SYMBOLS_AND_HLE.md",
+    "domain": "retail",
     "source_repository": "eod-recomp",
-    "source_path": "docs/BATTLE_RECOVERY.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "config/symbols.txt + config/hle.txt",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "a2548c56cfbb6c0f8583a950e5ffacef85ca7760d992d845a4fe90e48a50b880"
+    "source_sha256": "7b331732b5073c88a21983d70d494db39095435fe485a05e52ddaf6e64cf710f"
   },
   {
-    "page": "docs/ps2/COLLISION_PERFORMANCE.md",
+    "page": "docs/decomp/DECOMP_SUBSYSTEMS.md",
+    "domain": "decomp",
     "source_repository": "eod-recomp",
-    "source_path": "docs/COLLISION_PERFORMANCE.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "src/decomp_*.{h,cpp} + runtime/core/diff_harness.h",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "43a07bfd41af8f5e4a9a210381333831d3543df0c2116366098c4b46faf71cc4"
+    "source_sha256": "b4129b6fdd033f67a4a0c14bbf9573320b51d24731b0a0390ca6cf77aefb995c"
   },
   {
-    "page": "docs/ps2/CUSTOM_VEHICLE_PIPELINE.md",
+    "page": "docs/engine/128_CAR_ACCEPTANCE.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/CUSTOM_VEHICLE_PIPELINE.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/128_CAR_ACCEPTANCE.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "3ac732b7170da9dbba8fb8af61c9cd9e0d789612da837cca2f1aad605b277a9d"
+    "source_sha256": "f3b1986db6ef17ce5085030472c0d7e27f2d1bb903086e7e728f6484f50ae8e7"
   },
   {
-    "page": "docs/ps2/DETAIL_PRESETS.md",
+    "page": "docs/engine/CPP20_ARCHITECTURE_SPEC.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/DETAIL_PRESETS.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/CPP20_ARCHITECTURE_SPEC.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "d975750da76c55fc7f71684d29e5ea2a106060d3b6b5b7845a2f3ebfe09b4e75"
+    "source_sha256": "bfa82169e95b994eed9e8ec790644f37b26c9b5ccc6decbf5feb92b0ccaa3f3b"
   },
   {
-    "page": "docs/ps2/GAMEPLAY_MODS_RE.md",
+    "page": "docs/engine/MCP_QA_TOOLS.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/GAMEPLAY_MODS_RE.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "src/agent_mcp.cpp (main + pbr-layer2a)",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "3a9cbab257ec9569372c3de3d88b072cda6df58c7385d881ab8259335ceb4a43"
+    "source_sha256": "b5084f0b5967eaa3b3c816e83616586d6104c0864920caf826855740b79d8aa0"
   },
   {
-    "page": "docs/ps2/GS_ALPHA_ORDER.md",
+    "page": "docs/engine/MP_LOBBY_SPEC.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/GS_ALPHA_ORDER.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/MP_LOBBY_SPEC.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "5cbd14a2ce484f633fb78ffbefae74815159a14ada1e33ca57a793645d5a41a4"
+    "source_sha256": "da18841388351f89ad5d1f4127cbb30b52e69ab2cdbf9da504e6545d7ec596c6"
   },
   {
-    "page": "docs/ps2/GS_COLD_PACKET_REPLAY.md",
+    "page": "docs/engine/PAINT_SHOP_ACCEPTANCE.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/GS_COLD_PACKET_REPLAY.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/PAINT_SHOP_ACCEPTANCE.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "d381d54bc4a73be2f54e60a628d98e88adb88dde6eb98eb055c2c388de217aee"
+    "source_sha256": "c1b81bb91c6a2150fc5ab530edd2b3c712e1c82d99221f6de997f5af414d0bed"
   },
   {
-    "page": "docs/ps2/GS_CPU_WRITE_PRESERVATION.md",
+    "page": "docs/engine/PAINT_SHOP_COMPETITIVE_RESEARCH.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/GS_CPU_WRITE_PRESERVATION.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/PAINT_SHOP_COMPETITIVE_RESEARCH.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "6bd890197ca5ff79be32c95fc606e8f9e886b386f6a8b421678a10d95adf1476"
+    "source_sha256": "70b71710702a7c9e342aac62600edd19f58f2ba531fd62b96d92104571e594a6"
   },
   {
-    "page": "docs/ps2/HUD_EDGE_ANCHORS.md",
+    "page": "docs/engine/PAINT_SHOP_IMPLEMENTATION_SPEC.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/HUD_EDGE_ANCHORS.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/PAINT_SHOP_IMPLEMENTATION_SPEC.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "ce1dabd4b1c1452e28dbf648c7627280a83046bf744660e352644ebc7e16e729"
+    "source_sha256": "2b3e0cec87fd9353f543324a61c979687c542c2f6d4f3123e8bac94a83b3c1c5"
   },
   {
-    "page": "docs/ps2/INPUT_CONTINUATION.md",
+    "page": "docs/engine/PAINT_SHOP_INTERACTION_SPEC.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/INPUT_CONTINUATION.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/PAINT_SHOP_INTERACTION_SPEC.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "e592610298880c51f9c03c9be47e0cf78d60785cf52bb6d6aa16f4f4dc776daa"
+    "source_sha256": "ec29602c39e00b913b668facbcc2830482ee1415836d73c8a5475d173559b6fe"
   },
   {
-    "page": "docs/ps2/KEYBOARD_CONTEXT.md",
+    "page": "docs/engine/PAINT_SHOP_PIXEL_CONFORMANCE.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/KEYBOARD_CONTEXT.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/PAINT_SHOP_PIXEL_CONFORMANCE.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "45f219d5aee2a77c8677b6010fb8cba2440a591d269e011f337749c0235c3515"
+    "source_sha256": "58b04669fcbb3718e7700f4c17b60841d3beba5001428973e7253a61df40565d"
   },
   {
-    "page": "docs/ps2/LOD_CULLING_INVESTIGATION.md",
+    "page": "docs/engine/RELEASE_HISTORY.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/LOD_CULLING_INVESTIGATION.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "dist/release-*.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "2f8c470f7c44eb07ad2ef858f5dde9217d72f19202c2b770d66f5c4f85961134"
+    "source_sha256": "0872493e2bcdf70bd2b608752093a64b5c3f88e1553ccaf15838b6af809b4331"
   },
   {
-    "page": "docs/ps2/LOD_RUNTIME.md",
+    "page": "docs/engine/UNIFIED_UI_ACCEPTANCE.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/LOD_RUNTIME.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/UNIFIED_UI_ACCEPTANCE.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "e9abdf8bf6335b07fa2f774afc76ba8aef11b7e77c67fb5c01fdb610570c1863"
+    "source_sha256": "cbacbe979cb4403a606ba5c683ba19f82672e336c2a99e49894371c8fb841bc8"
   },
   {
-    "page": "docs/ps2/MACOS.md",
+    "page": "docs/engine/UNIFIED_UI_HANDOFF.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/MACOS.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/UNIFIED_UI_HANDOFF.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "98e02311ce43b10d8dd853ff54249129ed6386bf874b0416a961ad02b08fb915"
+    "source_sha256": "6cb6e1fe50e0c03841c7b4fb14492ce7549d3dd208c10f3359002c93c5229607"
   },
   {
-    "page": "docs/ps2/MANUAL_RECOVERY.md",
+    "page": "docs/engine/UNIFIED_UI_QUALITY.md",
+    "domain": "engine",
     "source_repository": "eod-recomp",
-    "source_path": "docs/MANUAL_RECOVERY.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/UNIFIED_UI_QUALITY.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "1dc3bb47fd8feb8672e260f660f863c7008027161cc742fbd0eebe8d6b478531"
+    "source_sha256": "20a6d67e2be3a4b5731525a7a79f91e0d5cf7c218c84a3ea472d42cfff76b907"
   },
   {
-    "page": "docs/ps2/MODDING_SCOPE.md",
-    "source_repository": "eod-recomp",
-    "source_path": "docs/MODDING_SCOPE.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "page": "docs/remaster/ASSET_REMASTER_ATLAS.md",
+    "domain": "remaster",
+    "source_repository": "eod-recomp-shadows",
+    "source_branch": "pbr-layer2a",
+    "source_path": "docs/asset_remaster_manifest.csv",
+    "repository_head": "433a2b22815d977b6c17e84fe1eac7434ffd9577",
     "working_copy_modified": false,
-    "source_sha256": "ccf449cc8ed3dbe165494d00f7e6f166a505f58a0c80f65e876fe78fc1b94385"
+    "source_sha256": "f18b0b8f7e32c8c29f72fca12bfa2869cdf1e3c8026e5422b514aa249836cc1a"
   },
   {
-    "page": "docs/ps2/MOD_CAPABILITY_ACCEPTANCE.md",
-    "source_repository": "eod-recomp",
-    "source_path": "docs/MOD_CAPABILITY_ACCEPTANCE.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "page": "docs/remaster/PBR_PIPELINE_STATUS.md",
+    "domain": "remaster",
+    "source_repository": "eod-recomp-shadows",
+    "source_branch": "pbr-layer2a",
+    "source_path": "git log main..HEAD + runtime/render/ + tools/",
+    "repository_head": "433a2b22815d977b6c17e84fe1eac7434ffd9577",
     "working_copy_modified": false,
-    "source_sha256": "f202aaf893141d46419ceed80a5555024997a17779a8e0c0b0042b48e2349845"
+    "source_sha256": "5f22c5c9eecff6769ab058700707c55063ef95faa2b6885f565152b55c070f0c"
   },
   {
-    "page": "docs/ps2/NASCAR_IMPORT_JTBD.md",
-    "source_repository": "eod-recomp",
-    "source_path": "docs/NASCAR_IMPORT_JTBD.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
-    "working_copy_modified": false,
-    "source_sha256": "064d78acb6f61843e4cd9da04921f4ebc02f196316443a6cda8018d1403f8058"
+    "page": "docs/remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN.md",
+    "domain": "remaster",
+    "source_repository": "eod-recomp-shadows",
+    "source_branch": "pbr-layer2a",
+    "source_path": "docs/wreckfest2_deep_audit_and_plan.md",
+    "repository_head": "433a2b22815d977b6c17e84fe1eac7434ffd9577",
+    "working_copy_modified": true,
+    "source_sha256": "c51d1e4d66acf81f9ef1d12cfa16fedf48b957674f01c9b081730f619c7c214e"
   },
   {
-    "page": "docs/ps2/NATIVE_CAMERA_ASPECT.md",
+    "page": "docs/modding/EOD_WORLD_EDITOR_ORCHESTRATOR_SPEC.md",
+    "domain": "modding",
     "source_repository": "eod-recomp",
-    "source_path": "docs/NATIVE_CAMERA_ASPECT.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/EOD_WORLD_EDITOR_ORCHESTRATOR_SPEC.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "51b9c2b40d6497f30352a5b07d919fe5bf52afa8e3c620a3efceb3131679a792"
+    "source_sha256": "00975ebb93fd730dfd8ecf4eb9115c807e75c6472ab5d0430a4fede585fdd3e1"
   },
   {
-    "page": "docs/ps2/OPTIONAL_GAMEPLAY_MODS.md",
+    "page": "docs/modding/NASCAR_CAR_MODS_SPEC.md",
+    "domain": "modding",
     "source_repository": "eod-recomp",
-    "source_path": "docs/OPTIONAL_GAMEPLAY_MODS.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/NASCAR_CAR_MODS_SPEC.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "738dde1eefd1c89ce3ec84a01a36abc7a0a7bb7d8fc5aae0bd796bfb8d8c90c4"
+    "source_sha256": "567eb0f828866714dce360c27384bf790a4209fb24e770a5487248dbd85a0b2c"
   },
   {
-    "page": "docs/ps2/RECOMP_RENDERER_RECON.md",
+    "page": "docs/modding/NASCAR_TRACK_MODS_SPEC.md",
+    "domain": "modding",
     "source_repository": "eod-recomp",
-    "source_path": "docs/RECOMP_RENDERER_RECON.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/NASCAR_TRACK_MODS_SPEC.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "93cf1760e8e6af14a0474dd783288ff17f81eca1b46831b8b59f97c3d03e8faf"
+    "source_sha256": "8f01c35764d295c8687c721bdfdde9240c25d55c454cf28948a18832544e06d0"
   },
   {
-    "page": "docs/ps2/RENDERER_REFERENCES.md",
+    "page": "docs/modding/PUBLISH_MODS.md",
+    "domain": "modding",
     "source_repository": "eod-recomp",
-    "source_path": "docs/RENDERER_REFERENCES.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/PUBLISH_MODS.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "608a1f7494083baa00ac46ad21d2255053177c1d1835472d4fe97afbf5218462"
+    "source_sha256": "e4925cf44721d968841199eaad5d268df22458784d6db975cd0f3b6c4f9366dd"
   },
   {
-    "page": "docs/ps2/TEXTURE_FORMAT_NOTES.md",
-    "source_repository": "eod-recomp",
-    "source_path": "docs/TEXTURE_FORMAT_NOTES.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "page": "docs/modding/WORKSHOP_CATALOG.md",
+    "domain": "modding",
+    "source_repository": "eod-mods",
+    "source_branch": "main",
+    "source_path": "catalog.json",
+    "repository_head": "16449ae55fb0e3013190e0bbf6dd4b6a8296d219",
     "working_copy_modified": false,
-    "source_sha256": "aeea2303e52f8de98c79febb2b22b5d792e1b6bc6332ad20d04db21b56a44e36"
+    "source_sha256": "dce6103f9a33086840336edd118fd29a96d2787695a6521ec414c5126d6785a6"
   },
   {
-    "page": "docs/ps2/TIMING_TRACE.md",
+    "page": "docs/modding/WORKSHOP_SPEC.md",
+    "domain": "modding",
     "source_repository": "eod-recomp",
-    "source_path": "docs/TIMING_TRACE.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
+    "source_branch": "main",
+    "source_path": "docs/WORKSHOP_SPEC.md",
+    "repository_head": "ddb3be7d531a8c9b7ec16e8d74bdfeeceab1410c",
     "working_copy_modified": false,
-    "source_sha256": "5a611823d71b98c248131e0fd17ab8ebebf4dc8106064f37164ef2f2ab7955da"
-  },
-  {
-    "page": "docs/ps2/VULKAN_SYNC_DIAGNOSTICS.md",
-    "source_repository": "eod-recomp",
-    "source_path": "docs/VULKAN_SYNC_DIAGNOSTICS.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
-    "working_copy_modified": false,
-    "source_sha256": "c8994884f0cd3b8be4d7a475324f65c0c311f639c8c9ab9e712d16cb02d53210"
-  },
-  {
-    "page": "docs/ps2/WORKER_SHUTDOWN.md",
-    "source_repository": "eod-recomp",
-    "source_path": "docs/WORKER_SHUTDOWN.md",
-    "repository_head": "7a22a6d7e103b37d5a098beb67d1a60dfa131bfb",
-    "working_copy_modified": false,
-    "source_sha256": "b77f64a5a2614babacda9044b457ca2c8cf64a5dcc28c381dcc4563e3c624a61"
+    "source_sha256": "b807966652c6f942441b551e8c2d648ea2aad954cca4d35b9372d4dab1b00835"
   }
 ]

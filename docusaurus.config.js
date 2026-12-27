@@ -8,7 +8,7 @@ const url = process.env.SITE_URL || (isVercel ? 'https://testdriveeveofdestructi
 
 module.exports = {
   title: 'Test Drive: Eve of Destruction Wiki',
-  tagline: 'PlayStation 2 (SLUS_209.10) Native Recompilation & Reverse-Engineering Hub',
+  tagline: 'Native PC/Mac Remaster, SLUS_209.10 Decompilation, PBR Graphics & Modding Reference',
   url,
   baseUrl,
   organizationName: 'catsandsoup',
@@ -48,7 +48,7 @@ module.exports = {
       respectPrefersColorScheme: false,
     },
     navbar: {
-      title: 'EOD [PS2 RECOMP]',
+      title: 'EOD TECH WIKI',
       logo: {
         alt: 'Test Drive: Eve of Destruction Logo',
         src: 'img/logo.svg',
@@ -56,27 +56,32 @@ module.exports = {
       items: [
         {
           to: '/',
-          label: 'Demolition Hub',
+          label: 'Hub',
           position: 'left',
         },
         {
-          to: '/ps2/BATTLE_RECOVERY',
-          label: 'Battle & Weapons',
+          to: '/retail/SYMBOLS_AND_HLE',
+          label: 'Retail & Formats',
           position: 'left',
         },
         {
-          to: '/ps2/LOD_RUNTIME',
-          label: 'GS & Rendering',
+          to: '/decomp/DECOMP_SUBSYSTEMS',
+          label: 'Decomp',
           position: 'left',
         },
         {
-          to: '/ps2/INPUT_CONTINUATION',
-          label: 'DualShock 2 Input',
+          to: '/engine/CPP20_ARCHITECTURE_SPEC',
+          label: 'Engine & Online',
           position: 'left',
         },
         {
-          to: '/ps2/MODDING_SCOPE',
-          label: 'Modding Scope',
+          to: '/remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN',
+          label: 'PBR Remaster',
+          position: 'left',
+        },
+        {
+          to: '/modding/WORKSHOP_SPEC',
+          label: 'Modding',
           position: 'left',
         },
         {
@@ -90,32 +95,35 @@ module.exports = {
       style: 'dark',
       links: [
         {
-          title: 'PS2 Subsystems',
+          title: 'Core Domains',
           items: [
-            { label: 'Battle Recovery & Combat AI', to: '/ps2/BATTLE_RECOVERY' },
-            { label: 'GS Packet Replay & LOD', to: '/ps2/LOD_RUNTIME' },
-            { label: 'DualShock 2 Input Continuation', to: '/ps2/INPUT_CONTINUATION' },
-            { label: 'HUD Edge Anchors & Safe Area', to: '/ps2/HUD_EDGE_ANCHORS' },
+            { label: 'Symbols & HLE Registry', to: '/retail/SYMBOLS_AND_HLE' },
+            { label: 'Binary & Cooked Formats', to: '/retail/BINARY_FORMATS' },
+            { label: 'Decompiled Subsystems', to: '/decomp/DECOMP_SUBSYSTEMS' },
+            { label: 'C++20 Engine Architecture', to: '/engine/CPP20_ARCHITECTURE_SPEC' },
           ],
         },
         {
-          title: 'Machine Retrieval',
+          title: 'Graphics & Modding',
           items: [
-            { label: 'Structured Knowledge Index (JSON)', href: 'pathname:///knowledge-index.json' },
-            { label: 'LLM Retrieval Entry Point', href: 'pathname:///llms.txt' },
-            { label: 'Full Markdown Corpus', href: 'pathname:///llms-full.txt' },
-            { label: 'Subsystem Tags', to: '/tags' },
+            { label: 'Wreckfest 2 PBR Deep Audit', to: '/remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN' },
+            { label: '3,961-Asset Material Atlas', to: '/remaster/ASSET_REMASTER_ATLAS' },
+            { label: 'Workshop & Mod Distribution', to: '/modding/WORKSHOP_SPEC' },
+            { label: 'Built-In Game MCP QA Tools', to: '/engine/MCP_QA_TOOLS' },
           ],
         },
         {
-          title: 'Decompilation Ecosystem',
+          title: 'Context7 & LLM Retrieval',
           items: [
-            { label: 'Wiki Repository', href: 'https://github.com/catsandsoup/testdriveeveofdestructionwiki' },
-            { label: 'Target: PlayStation 2 (SLUS_209.10)', href: 'https://github.com/catsandsoup/testdriveeveofdestructionwiki' },
+            { label: 'Knowledge Index (JSON)', href: 'pathname:///knowledge-index.json' },
+            { label: '3,961-Asset Manifest (JSON)', href: 'pathname:///asset-remaster-manifest.json' },
+            { label: 'LLM Entry Point (llms.txt)', href: 'pathname:///llms.txt' },
+            { label: 'Full Corpus (llms-full.txt)', href: 'pathname:///llms-full.txt' },
+            { label: 'Tags Directory', to: '/tags' },
           ],
         },
       ],
-      copyright: `Test Drive: Eve of Destruction • PlayStation 2 (SLUS_209.10) Native Recompilation Wiki • Built for mud, speed, and demolition derby.`,
+      copyright: `Test Drive: Eve of Destruction • Native PC/Mac Remaster, SLUS_209.10 Decomp & PBR Graphics Technical Wiki.`,
     },
   },
 };

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Test Drive: Eve of Destruction Technical & Modding Wiki",
+  "description": "Evidence-backed engineering, reverse-engineering, decompilation, PBR graphics remaster, and modding documentation for Test Drive: Eve of Destruction (SLUS_209.10, eod-recomp main, and eod-recomp-shadows pbr-layer2a).",
+  "folders": [
+    "docs"
+  ],
+  "excludeFolders": [
+    "static",
+    "src",
+    "build",
+    "node_modules",
+    "scripts",
+    ".github"
+  ],
+  "excludeFiles": [
+    "package-lock.json",
+    "knowledge-manifest.json"
+  ],
+  "rules": [
+    "Distinguish clearly between main (Native Plume Classic PC/Mac remaster), pbr-layer2a (PBR/HDR/shadows graphics remaster branch), and original PS2 SLUS_209.10 retail behavior.",
+    "Cite exact SLUS_209.10 addresses, repo-relative source paths, and evidence labels when answering reverse-engineering or engine questions.",
+    "Never invent memory offsets, ABI signatures, or unverified gameplay claims; escalate gaps as open verification items.",
+    "Use static/knowledge-index.json and static/asset-remaster-manifest.json for programmatic lookups across all 26 technical documents and 3,961 retail material entries."
+  ]
+}
