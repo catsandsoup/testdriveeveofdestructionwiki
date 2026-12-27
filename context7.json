@@ -1,9 +1,13 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
-  "projectTitle": "Test Drive: Eve of Destruction Technical & Modding Wiki",
-  "description": "Evidence-backed engineering, reverse-engineering, decompilation, PBR graphics remaster, and modding documentation for Test Drive: Eve of Destruction (SLUS_209.10, eod-recomp main, and eod-recomp-shadows pbr-layer2a).",
+  "projectTitle": "Test Drive: Eve of Destruction Developer & Modding Documentation",
+  "description": "Structured 5-track game engineering, proprietary binary format, reverse-engineering, PBR graphics remaster, multiplayer streaming, NASCAR conversion, and modding documentation for Test Drive: Eve of Destruction (SLUS_209.10, eod-recomp main, eod-recomp-shadows pbr-layer2a, and catsandsoup/eod-mods).",
   "folders": [
     "docs"
+  ],
+  "includeExtensions": [
+    ".md",
+    ".mdx"
   ],
   "excludeFolders": [
     "authored",
@@ -15,13 +19,18 @@
     ".github"
   ],
   "excludeFiles": [
+    "README.md",
+    "CONTRIBUTING.md",
+    "DOCUMENTATION_HANDOFF.md",
     "package-lock.json",
     "knowledge-manifest.json"
   ],
   "rules": [
-    "Distinguish clearly between main (Native Plume Classic PC/Mac remaster), pbr-layer2a (PBR/HDR/shadows graphics remaster branch), and original PS2 SLUS_209.10 retail behavior.",
-    "Cite exact SLUS_209.10 addresses, repo-relative source paths, wire opcodes, and evidence labels when answering reverse-engineering, engine, or networking questions.",
-    "Never invent memory offsets, ABI signatures, or unverified gameplay claims; escalate gaps as open verification items.",
-    "Use static/knowledge-index.json and static/asset-remaster-manifest.json for programmatic lookups across all 36 technical documents, 13,890 SLUS_209.10 functions, and 3,961 retail material entries."
+    "Start with docs/01-start-here/03-documentation-map.md to route to the exact guide, engine manual, binary format spec, or annotated file directory.",
+    "Strictly separate eod-recomp (main — Native Plume Classic), eod-recomp-shadows (pbr-layer2a — PBR/HDR/CSM/3D Grass/BC7), and retail PlayStation 2 SLUS_209.10 behavior.",
+    "When decompiling a SLUS_209.10 function, register it as wrap in config/hle.txt and prove 0 mismatches with EOD_DIFF=1 (runtime/core/diff_harness.h) before lifting limits or switching to replace.",
+    "Never bundle retail disc files in .eodmod packages or git commits; reference retail files by SHA-256 in retail_refs and bump version in mod.json whenever package bytes change.",
+    "Hosting is 100% free tier: GitHub Releases/Pages (catsandsoup/eod-mods) serve mod downloads, Oracle Cloud Always Free (Sydney UDP 27016) runs only the Garage Code relay (16 MiB mod cap, never hosts mod files), and Supabase Free Plan accepts write-only crash reports and opt-in play stats.",
+    "Verify UI, race, online, Paint Shop, and PBR changes inside the real build/eod executable via eod --mcp (or build/eod --agent)."
   ]
 }

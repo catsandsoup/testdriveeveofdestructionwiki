@@ -7,8 +7,8 @@ const baseUrl = process.env.BASE_URL || (isGitHubActions ? '/testdriveeveofdestr
 const url = process.env.SITE_URL || (isVercel ? 'https://testdriveeveofdestructionwiki.vercel.app' : 'https://catsandsoup.github.io');
 
 module.exports = {
-  title: 'Test Drive: Eve of Destruction Wiki',
-  tagline: 'Native PC/Mac Remaster, SLUS_209.10 Decompilation, PBR Graphics & Modding Reference',
+  title: 'Test Drive: Eve of Destruction Dev Wiki',
+  tagline: 'Engine Architecture, Proprietary Formats, Modding & Context7 MCP Reference',
   url,
   baseUrl,
   organizationName: 'catsandsoup',
@@ -20,7 +20,7 @@ module.exports = {
 
   stylesheets: [
     {
-      href: 'https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Permanent+Marker&family=Russo+One&family=Teko:wght@500;600;700&display=swap',
+      href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Permanent+Marker&family=Russo+One&display=swap',
       type: 'text/css',
     },
   ],
@@ -48,42 +48,17 @@ module.exports = {
       respectPrefersColorScheme: false,
     },
     navbar: {
-      title: 'EOD TECH WIKI',
+      title: 'EOD DEV WIKI',
       logo: {
         alt: 'Test Drive: Eve of Destruction Logo',
         src: 'img/logo.svg',
       },
       items: [
-        {
-          to: '/',
-          label: 'Hub',
-          position: 'left',
-        },
-        {
-          to: '/retail/SYMBOLS_AND_HLE',
-          label: 'Retail & Formats',
-          position: 'left',
-        },
-        {
-          to: '/decomp/DECOMP_SUBSYSTEMS',
-          label: 'Decomp',
-          position: 'left',
-        },
-        {
-          to: '/engine/CPP20_ARCHITECTURE_SPEC',
-          label: 'Engine & Online',
-          position: 'left',
-        },
-        {
-          to: '/remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN',
-          label: 'PBR Remaster',
-          position: 'left',
-        },
-        {
-          to: '/modding/WORKSHOP_SPEC',
-          label: 'Modding',
-          position: 'left',
-        },
+        { to: '/start-here/01-project-overview', label: 'Start Here', position: 'left' },
+        { to: '/guides/01-decompiling-with-eod-diff', label: 'Guides', position: 'left' },
+        { to: '/systems/01-core-memory-and-cooker', label: 'Systems', position: 'left' },
+        { to: '/formats/01-0tsr-archives', label: 'Formats', position: 'left' },
+        { to: '/reference/01-src-file-directory', label: 'Reference', position: 'left' },
         {
           href: 'https://github.com/catsandsoup/testdriveeveofdestructionwiki',
           label: 'GitHub',
@@ -95,35 +70,35 @@ module.exports = {
       style: 'dark',
       links: [
         {
-          title: 'Core Domains',
+          title: 'Start & Guides',
           items: [
-            { label: 'Symbols & HLE Registry', to: '/retail/SYMBOLS_AND_HLE' },
-            { label: 'Binary & Cooked Formats', to: '/retail/BINARY_FORMATS' },
-            { label: 'Decompiled Subsystems', to: '/decomp/DECOMP_SUBSYSTEMS' },
-            { label: 'C++20 Engine Architecture', to: '/engine/CPP20_ARCHITECTURE_SPEC' },
+            { label: 'Project Overview', to: '/start-here/01-project-overview' },
+            { label: 'Documentation Map (Find My Task)', to: '/start-here/03-documentation-map' },
+            { label: 'NASCAR ISO → EOD Pipeline', to: '/guides/05-nascar-iso-to-eod-pipeline' },
+            { label: 'Infrastructure (GitHub, Oracle, Supabase)', to: '/guides/06-infrastructure-and-self-hosting' },
           ],
         },
         {
-          title: 'Graphics & Modding',
+          title: 'Systems & Formats',
           items: [
-            { label: 'Wreckfest 2 PBR Deep Audit', to: '/remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN' },
-            { label: '3,961-Asset Material Atlas', to: '/remaster/ASSET_REMASTER_ATLAS' },
-            { label: 'Workshop & Mod Distribution', to: '/modding/WORKSHOP_SPEC' },
-            { label: 'Built-In Game MCP QA Tools', to: '/engine/MCP_QA_TOOLS' },
+            { label: 'PS2 GS/VU → Plume → PBR', to: '/systems/02-rendering-ps2-to-plume' },
+            { label: 'Online, Joint Play & Streaming', to: '/systems/07-online-joint-play-and-streaming' },
+            { label: '0TSR Archives & EODCOOK v9', to: '/formats/01-0tsr-archives' },
+            { label: 'Mods, Liveries & Saves', to: '/formats/08-mods-liveries-and-saves' },
           ],
         },
         {
-          title: 'Context7 & LLM Retrieval',
+          title: 'Reference & Context7',
           items: [
+            { label: 'src/ File Directory', to: '/reference/01-src-file-directory' },
+            { label: 'Symbols, HLE & Decomp', to: '/reference/05-decomp-modules-and-symbols' },
             { label: 'Knowledge Index (JSON)', href: 'pathname:///knowledge-index.json' },
             { label: '3,961-Asset Manifest (JSON)', href: 'pathname:///asset-remaster-manifest.json' },
             { label: 'LLM Entry Point (llms.txt)', href: 'pathname:///llms.txt' },
-            { label: 'Full Corpus (llms-full.txt)', href: 'pathname:///llms-full.txt' },
-            { label: 'Tags Directory', to: '/tags' },
           ],
         },
       ],
-      copyright: `Test Drive: Eve of Destruction • Native PC/Mac Remaster, SLUS_209.10 Decomp & PBR Graphics Technical Wiki.`,
+      copyright: `Test Drive: Eve of Destruction • Native PC/Mac Remaster, Proprietary Formats & Modding Documentation.`,
     },
   },
 };

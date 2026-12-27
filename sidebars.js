@@ -3,199 +3,75 @@ module.exports = {
     "index",
     {
       "type": "category",
-      "label": "Retail Game Data & Formats",
+      "label": "1. Start Here",
       "collapsed": false,
       "items": [
-        {
-          "type": "category",
-          "label": "File Formats",
-          "items": [
-            "retail/BINARY_FORMATS",
-            "retail/VALT_AND_MOD_FORMATS"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Symbols And Hle",
-          "items": [
-            "retail/FUNCTION_CENSUS",
-            "retail/SYMBOLS_AND_HLE"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Tracks And Events",
-          "items": [
-            "retail/RETAIL_EVENTS"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Tracks And World",
-          "items": [
-            "retail/TRACK_MODELS_AND_WORLD"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Vehicles And Damage",
-          "items": [
-            "retail/CAR_MODELS_AND_DAMAGE"
-          ]
-        }
+        "start-here/01-project-overview",
+        "start-here/02-architecture-walkthrough",
+        "start-here/03-documentation-map",
+        "start-here/04-quick-start-build"
       ]
     },
     {
       "type": "category",
-      "label": "Decompiled Subsystems",
+      "label": "2. How-To Guides",
       "collapsed": false,
       "items": [
-        "decomp/DECOMP_SUBSYSTEMS"
+        "guides/01-decompiling-with-eod-diff",
+        "guides/02-automated-qa-with-mcp",
+        "guides/03-creating-and-publishing-mods",
+        "guides/04-tracks-and-cars-in-blender",
+        "guides/05-nascar-iso-to-eod-pipeline",
+        "guides/06-infrastructure-and-self-hosting"
       ]
     },
     {
       "type": "category",
-      "label": "Native Engine, UI & Online",
+      "label": "3. Engine Systems",
       "collapsed": false,
       "items": [
-        {
-          "type": "category",
-          "label": "Architecture And Core",
-          "items": [
-            "engine/CODEBASE_AND_BUILD_MAP",
-            "engine/CPP20_ARCHITECTURE_SPEC"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Modes And Services",
-          "items": [
-            "engine/GAMEPLAY_MODES_AND_SERVICES"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Online Multiplayer",
-          "items": [
-            "engine/MP_LOBBY_SPEC",
-            "engine/ONLINE_NETPLAY_AND_STREAMING"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Paint Shop",
-          "items": [
-            "engine/PAINT_SHOP_ACCEPTANCE",
-            "engine/PAINT_SHOP_COMPETITIVE_RESEARCH",
-            "engine/PAINT_SHOP_IMPLEMENTATION_SPEC",
-            "engine/PAINT_SHOP_INTERACTION_SPEC",
-            "engine/PAINT_SHOP_PIXEL_CONFORMANCE"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Releases",
-          "items": [
-            "engine/RELEASE_HISTORY"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Rendering And Plume",
-          "items": [
-            "engine/PS2_VS_PLUME_ARCHITECTURE"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Scaling And Performance",
-          "items": [
-            "engine/128_CAR_ACCEPTANCE"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Testing And Mcp",
-          "items": [
-            "engine/MCP_QA_TOOLS"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Unified Ui",
-          "items": [
-            "engine/UNIFIED_UI_ACCEPTANCE",
-            "engine/UNIFIED_UI_HANDOFF",
-            "engine/UNIFIED_UI_QUALITY"
-          ]
-        }
+        "systems/01-core-memory-and-cooker",
+        "systems/02-rendering-ps2-to-plume",
+        "systems/03-rendering-pbr-and-shadows",
+        "systems/04-vehicles-physics-and-damage",
+        "systems/05-tracks-world-and-collision",
+        "systems/06-gameplay-ai-modes-and-career",
+        "systems/07-online-joint-play-and-streaming",
+        "systems/08-unified-ui-and-paint-shop",
+        "systems/09-nascar-runtime-extensions"
       ]
     },
     {
       "type": "category",
-      "label": "PBR Graphics Remaster",
+      "label": "4. Proprietary Formats",
       "collapsed": false,
       "items": [
-        {
-          "type": "category",
-          "label": "Audit And Architecture",
-          "items": [
-            "remaster/WRECKFEST2_DEEP_AUDIT_AND_PLAN"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Material Atlas",
-          "items": [
-            "remaster/ASSET_REMASTER_ATLAS"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Pipeline Status",
-          "items": [
-            "remaster/PBR_PIPELINE_STATUS"
-          ]
-        }
+        "formats/01-0tsr-archives",
+        "formats/02-eodcook-native-assets",
+        "formats/03-models-vif-and-bones",
+        "formats/04-graf-collision-and-routes",
+        "formats/05-textures-ps2-and-eodhtx2",
+        "formats/06-valt-and-ui-tables",
+        "formats/07-audio-spu2-and-esfx",
+        "formats/08-mods-liveries-and-saves"
       ]
     },
     {
       "type": "category",
-      "label": "Modding, Workshop & Editor",
-      "collapsed": false,
+      "label": "5. Codebase & Data Reference",
+      "collapsed": true,
       "items": [
-        {
-          "type": "category",
-          "label": "Nascar Pipelines",
-          "items": [
-            "modding/NASCAR_CAR_MODS_SPEC",
-            "modding/NASCAR_PIPELINE_COMPLETE",
-            "modding/NASCAR_TRACK_MODS_SPEC"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Tools And Scripts",
-          "items": [
-            "modding/TOOLS_AND_SCRIPTS"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "Workshop And Distribution",
-          "items": [
-            "modding/PUBLISH_MODS",
-            "modding/WORKSHOP_CATALOG",
-            "modding/WORKSHOP_SPEC"
-          ]
-        },
-        {
-          "type": "category",
-          "label": "World Editor",
-          "items": [
-            "modding/EOD_WORLD_EDITOR_ORCHESTRATOR_SPEC"
-          ]
-        }
+        "reference/01-src-file-directory",
+        "reference/02-runtime-file-directory",
+        "reference/03-tools-and-services-directory",
+        "reference/04-cmake-targets-and-ctests",
+        "reference/05-decomp-modules-and-symbols",
+        "reference/06-function-census",
+        "reference/07-mcp-tools-reference",
+        "reference/08-retail-tracks-and-events",
+        "reference/09-asset-remaster-atlas",
+        "reference/10-workshop-catalog-and-releases",
+        "reference/11-pbr-deep-audit"
       ]
     }
   ]
